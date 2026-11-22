@@ -7,7 +7,6 @@ Everything here is plain Python (no PDF parsing), so it can run inside the web a
 import csv
 import hashlib
 import io
-import os
 import re
 import socket
 import threading
@@ -17,7 +16,7 @@ import xml.etree.ElementTree as ET
 from Bio import Entrez
 from rapidfuzz import fuzz
 
-from pubbank import apikey
+from pubbank import apikey, ncbi
 from pubbank.db import Jsonb, connect
 from pubbank.sections import section_kind
 
@@ -30,9 +29,8 @@ NON_PAPER_TYPES = {"Published Erratum", "Retraction of Publication", "Retracted 
 
 
 def _entrez():
-    Entrez.email = os.environ.get("NCBI_EMAIL") or "unknown@example.org"
-    Entrez.api_key = os.environ.get("NCBI_API_KEY") or None
-    return 0.11 if Entrez.api_key else 0.34
+    """Seconds to wait between PubMed requests. The contact email and key are set on each request (**ncbi.kwargs()), per organization: see pubbank/ncbi.py."""
+    return ncbi.pause()
 
 
 NEW_COLUMNS = {"source": "text", "text_level": "text", "topic_status": "text", "topic_reason": "text", "topic_method": "text"}
@@ -84,7 +82,7 @@ def fetch_pubmed(pmids, on_progress=None):
     out = {}
     for i in range(0, len(pmids), BATCH):
         batch = pmids[i:i + BATCH]
-        h = Entrez.efetch(db="pubmed", id=",".join(batch), rettype="xml", retmode="xml")
+        h = Entrez.efetch(db="pubmed", id=",".join(batch), rettype="xml", retmode="xml", **ncbi.kwargs())
         data = Entrez.read(h)
         h.close()
         for art in data.get("PubmedArticle", []):
@@ -174,10 +172,21 @@ def fetch_pmc_sections(pmcid):
     """Full-text sections for one PMC article, or None when PMC has no article body for it (not open access)."""
     num = re.sub(r"\D", "", pmcid)
     try:
-        h = Entrez.efetch(db="pmc", id=num, rettype="xml", retmode="xml")
+        h = Entrez.efetch(db="pmc", id=num, rettype="xml", retmode="xml", **ncbi.kwargs())
         data = h.read()
         h.close()
         return jats_sections(data)
+    except Exception:
+        return None
+
+
+def fetch_epmc_sections(epmc_id):
+    """Full-text sections for a bioRxiv / medRxiv preprint when Europe PMC holds the text (only some licences allow it), else None (abstract only)."""
+    import requests
+    try:
+        r = requests.get(f"https://www.ebi.ac.uk/europepmc/webservices/rest/PPR/{epmc_id}/fullTextXML", timeout=30, headers={"User-Agent": "byo-publication-bank/1.0"})
+        time.sleep(0.2)
+        return jats_sections(r.content) if r.status_code == 200 else None
     except Exception:
         return None
 
@@ -318,7 +327,7 @@ def _norm(s):
 
 
 def _esearch_one(term, retmax=3):
-    h = Entrez.esearch(db="pubmed", term=term, retmax=retmax)
+    h = Entrez.esearch(db="pubmed", term=term, retmax=retmax, **ncbi.kwargs())
     ids = Entrez.read(h)["IdList"]
     h.close()
     return ids
@@ -422,14 +431,14 @@ def save_paper(conn, org_id, rec, source, sections=None):
     conn.execute(
         """INSERT INTO papers (org_id, filename, relpath, parse_status, needs_ocr, char_count, doi, pmid, pmcid, id_source, meta_source,
                match_score, title, authors, journal, year, abstract, pub_types, full_text, sections, in_bank, bank_reason,
-               bank_decision, source, text_level, possible_non_paper, non_paper_reason)
-           VALUES (%s,%s,%s,'ok',false,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,NULL,%s,%s,%s,%s)
+               bank_decision, source, text_level, possible_non_paper, non_paper_reason, is_preprint)
+           VALUES (%s,%s,%s,'ok',false,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,NULL,%s,%s,%s,%s,%s)
            ON CONFLICT (org_id, relpath) DO NOTHING""",
         (org_id, label[:300], relpath, len(full_text), rec.get("doi"), rec.get("pmid"), rec.get("pmcid"),
          "reference_list" if source == "reference_list" else "pmid_list", "pubmed" if rec.get("pmid") else "reference",
          100.0 if rec.get("pmid") else None, rec.get("title"), Jsonb(rec.get("authors") or []), rec.get("journal"), rec.get("year"),
          abstract or None, Jsonb(types), full_text or None, Jsonb(secs), in_bank, reason, source, level, bool(bad),
-         ("retracted" if any("Retract" in t for t in bad) else bad[0]) if bad else None))
+         ("retracted" if any("Retract" in t for t in bad) else bad[0]) if bad else None, bool(rec.get("is_preprint"))))
     conn.commit()
     return level
 
@@ -542,6 +551,8 @@ def _ingest(jid, org_id, records_by_pmid, extra_refs, source, bad_tokens=()):
             if rec.get("pmcid"):
                 sections = fetch_pmc_sections(rec["pmcid"])
                 time.sleep(pause)
+            elif rec.get("is_preprint") and rec.get("epmc_id"):
+                sections = fetch_epmc_sections(rec["epmc_id"])
             counts[save_paper(conn, org_id, rec, source, sections)] += 1
             _set(jid, done=i)
         indexed, index_error = prepare_search(jid, org_id) if new else (True, "")
@@ -555,7 +566,7 @@ def _ingest(jid, org_id, records_by_pmid, extra_refs, source, bad_tokens=()):
 
 def run_pmid_job(jid, org_id, pmids, bad_tokens):
     try:
-        _entrez()
+        ncbi.use_org(org_id)
         _set(jid, stage="Fetching records from PubMed", total=len(pmids))
         found = fetch_pubmed(pmids, lambda d, t: _set(jid, done=d, total=t))
         missing = [p for p in pmids if p not in found]
@@ -566,7 +577,7 @@ def run_pmid_job(jid, org_id, pmids, bad_tokens):
 
 def run_reference_job(jid, org_id, records):
     try:
-        _entrez()
+        ncbi.use_org(org_id)
         _set(jid, stage="Matching references to PubMed", total=len(records))
         match_references(records, lambda d, t: _set(jid, done=d, total=t))
         pmids = list(dict.fromkeys(r["pmid"] for r in records if r.get("pmid")))

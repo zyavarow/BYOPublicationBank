@@ -1,0 +1,53 @@
+{# The organization's own contact address for PubMed. Needs: org, ncbi (from ncbi.status), back ("alerts" or "step2"). #}
+<div class="inputbox" id="ncbiBox">
+  <label class="lab">PubMed contact email{% if not ncbi.email %} <span class="tag warn">Required</span>{% endif %}</label>
+  <p class="plain" style="margin-bottom:1.25rem">PubMed asks every organization that uses it to give a contact email and may write to that address or slow requests down if too many are made. Please enter an email address.{% if ncbi.email %} <strong>Currently using {{ ncbi.email }}.</strong>{% endif %}</p>
+  <form method="post" action="/org/{{ org.folder }}/ncbi" class="stack">
+    <input type="hidden" name="back" value="{{ back }}">
+    <div class="web-row end">
+      <div class="g2"><label class="lab" for="ncbiEmail">Contact email</label><input type="email" id="ncbiEmail" name="email" value="{{ ncbi.email }}" maxlength="200"></div>
+      <button class="btn small" type="submit">Save</button>
+    </div>
+
+    <div style="margin-top:1.5rem">
+      <label class="lab">NCBI API key <span class="tag">Optional</span></label>
+      <p class="plain" style="margin-bottom:1.25rem">The key is optional, but things work better with one. PubMed allows about three requests per second without a key and ten with one, so large imports take about a third of the time. Your key is stored encrypted.</p>
+      <div class="web-row end">
+        <div class="g2"><label class="lab" for="ncbiKey">NCBI API key</label><input type="password" id="ncbiKey" name="key" autocomplete="off"{% if ncbi.key_last4 %} placeholder="Saved, ending {{ ncbi.key_last4 }}. Leave blank to keep it."{% endif %}></div>
+        <button class="btn small" type="submit">Save key</button>
+      </div>
+      <div class="hint" id="ncbiKeyAdded" hidden role="status">Key added. Press Save key to keep it.</div>
+      {% if ncbi.key_last4 %}<label class="check"><input type="checkbox" name="remove_key" value="yes"> Remove the saved key</label>{% endif %}
+      {% if ncbi.key_unreadable %}<div class="hint warn-text">A key was saved but can no longer be read (the installation's encryption secret changed). Enter it again.</div>{% endif %}
+      <div class="mt-s"><button type="button" class="linkbtn" id="ncbiHelpBtn">Click here for how to get your NCBI API key</button></div>
+    </div>
+  </form>
+</div>
+
+<dialog id="ncbiHelp" aria-labelledby="ncbiHelpTitle" style="max-width:34rem;padding:1.5rem;border:1px solid var(--rule, #bbb);background:var(--paper, #fff);color:inherit">
+  <h2 id="ncbiHelpTitle" style="margin-top:0">Get a free NCBI API key</h2>
+  <p class="plain">An API key is a long string of letters and numbers that tells PubMed who you are. With one, PubMed lets you make more requests every second, so downloading papers and looking up information happens more quickly. It takes about two minutes and costs nothing.</p>
+  <ol class="plain">
+    <li>Open <a href="https://www.ncbi.nlm.nih.gov/account/" target="_blank" rel="noopener">the NCBI sign-in page</a> and sign in, or create a free account (you can sign in with Google, ORCID or an institutional account).</li>
+    <li>Open your <a href="https://www.ncbi.nlm.nih.gov/account/settings/" target="_blank" rel="noopener">account settings</a> and scroll to the section called <em>API Key Management</em>.</li>
+    <li>Choose <em>Create an API Key</em>. A string of letters and numbers appears: copy it.</li>
+    <li>Paste it in the box below, then choose Done. It will appear in the key box on the page. Press Save key there to keep it.</li>
+  </ol>
+  <label class="lab" for="ncbiKeyDlg">Your NCBI API key</label>
+  <input type="password" id="ncbiKeyDlg" autocomplete="off" spellcheck="false" style="width:100%">
+  <p class="hint">Use the same account email as your contact email if you can. NCBI's own guide, <a href="https://support.nlm.nih.gov/kbArticle/?pn=KA-05317" target="_blank" rel="noopener">What is an API Key and how can I get it?</a>, has the details if their pages look different from this. Your key is stored encrypted.</p>
+  <form method="dialog"><button class="btn small" type="submit">Done</button></form>
+</dialog>
+<script>
+(function () {
+  const btn = document.getElementById("ncbiHelpBtn"), dlg = document.getElementById("ncbiHelp");
+  const inner = document.getElementById("ncbiKeyDlg"), main = document.getElementById("ncbiKey"), note = document.getElementById("ncbiKeyAdded");
+  if (!(btn && dlg && dlg.showModal)) return;
+  btn.addEventListener("click", () => dlg.showModal());
+  dlg.addEventListener("close", () => {                 // whatever was pasted in the pop-up moves to the key box on the page
+    const v = inner.value.trim();
+    if (!v) return;
+    main.value = v; inner.value = ""; note.hidden = false; main.focus();
+  });
+})();
+</script>

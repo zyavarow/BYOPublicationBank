@@ -216,7 +216,7 @@ def passages(conn, hits):
         return []
     rows = {r[0]: r for r in conn.execute(
         """SELECT c.id, c.heading, c.page, c.text, c.section_kind, p.title, p.extracted_title, p.authors, p.journal, p.year, p.pmid, p.doi,
-                  coalesce(p.source, 'pdf'), coalesce(p.text_level, 'full_text'), p.filename
+                  coalesce(p.source, 'pdf'), coalesce(p.text_level, 'full_text'), p.filename, p.is_preprint
            FROM chunks c JOIN papers p ON p.id = c.paper_id WHERE c.id = ANY(%s)""", ([h["chunk_id"] for h in hits],))}
     out = []
     for h in hits:
@@ -225,5 +225,5 @@ def passages(conn, hits):
             continue
         authors = r[7] or []
         out.append({**h, "heading": r[1], "page": r[2], "text": r[3], "section_kind": r[4], "title": re.sub(r"<[^>]+>", "", r[5] or r[6] or r[14] or ""),
-                    "authors": authors, "journal": r[8], "year": r[9], "pmid": r[10], "doi": r[11], "source": r[12], "text_level": r[13]})
+                    "authors": authors, "journal": r[8], "year": r[9], "pmid": r[10], "doi": r[11], "source": r[12], "text_level": r[13], "is_preprint": bool(r[15])})
     return out

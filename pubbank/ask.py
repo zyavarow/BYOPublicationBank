@@ -180,6 +180,7 @@ def _evidence_block(passages, extracted):
     for i, p in enumerate(passages, 1):
         meta = ", ".join(str(x) for x in (p["journal"], p["year"]) if x)
         level = " [ABSTRACT ONLY: full text was not available]" if p["text_level"] == "abstract_only" else ""
+        level += " [PREPRINT: not peer reviewed; say so when relying on it]" if p.get("is_preprint") else ""
         ex = ("\n   Extracted data for this paper: " + " | ".join(extracted[p["paper_id"]])) if extracted.get(p["paper_id"]) else ""
         page = f", p.{p['page']}" if p.get("page") else ""
         lines.append(f"[{i}] {p['title']} ({meta}){level}\n   Section: {p['heading'] or p['section_kind']}{page}{ex}\n   Passage: {p['text']}")
@@ -271,7 +272,7 @@ def _finish(ans, passages, extracted):
         first = ps[0]
         ex = extracted.get(pid, [])
         sources.append({"no": paper_no[pid], "paper_id": pid, "title": first["title"], "authors": first["authors"][:3], "journal": first["journal"],
-                        "year": first["year"], "pmid": first["pmid"], "doi": first["doi"], "text_level": first["text_level"], "extracted": ex,
+                        "year": first["year"], "pmid": first["pmid"], "doi": first["doi"], "text_level": first["text_level"], "is_preprint": first.get("is_preprint", False), "extracted": ex,
                         "passages": [{"heading": p["heading"], "page": p["page"], "text": quotes.excerpt(p["text"], hint=cited_text(ans, passages, p))} for p in ps]})
     # final confidence: never higher than the evidence allows, whatever the model said
     k = len(sources)

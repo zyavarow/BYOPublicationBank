@@ -1,0 +1,231 @@
+"""Check the literature-alerts feature without touching the internet, the AI, or any real organization.
+
+  .venv/Scripts/python.exe scripts/check_alerts.py
+
+Part 1 is pure logic (schedules, date windows, who may open which page). Part 2 uses a throwaway organization in the database (removed at the end),
+with PubMed, Europe PMC, email and the search index replaced by stand-ins, and walks one search through: queue, de-duplicate, review, remember
+a rejection, add to the library, and the monthly spending limit. Prints "ok" or "WRONG" for each check; exits 1 if anything is wrong.
+"""
+import os
+import sys
+from datetime import date, datetime, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from dotenv import load_dotenv  # noqa: E402
+
+load_dotenv(ROOT / ".env")
+
+import docling_parse.pdf_parsers  # noqa: E402,F401  (must come before the first psycopg import: see CLAUDE.md)
+from zoneinfo import ZoneInfo  # noqa: E402
+
+from app import access  # noqa: E402
+from pubbank import alerts, auth, mailer, ncbi, sources  # noqa: E402
+from pubbank.db import connect  # noqa: E402
+
+bad = 0
+
+
+def check(label, cond):
+    global bad
+    bad += not cond
+    print(("ok     " if cond else "WRONG  ") + label)
+
+
+def part1():
+    ny = ZoneInfo("America/New_York")
+    now = datetime(2026, 11, 22, 15, 0, tzinfo=ny).astimezone(timezone.utc)          # Sunday 3 pm in New York
+    d = alerts.next_due("daily", 8, "America/New_York", None, now)
+    check("first run is the next 8 a.m. (tomorrow, since 8 a.m. has passed)", d == datetime(2026, 11, 23, 8, tzinfo=ny))
+    d = alerts.next_due("daily", 18, "America/New_York", None, now)
+    check("first run is today when the hour is still ahead", d == datetime(2026, 11, 22, 18, tzinfo=ny))
+    last = datetime(2026, 11, 22, 8, tzinfo=ny)
+    check("daily: next day at the hour", alerts.next_due("daily", 8, "America/New_York", last, now) == datetime(2026, 11, 23, 8, tzinfo=ny))
+    check("weekly: seven days later", alerts.next_due("weekly", 8, "America/New_York", last, now) == datetime(2026, 11, 29, 8, tzinfo=ny))
+    check("every 2 weeks: fourteen days later", alerts.next_due("biweekly", 8, "America/New_York", last, now) == datetime(2026, 12, 6, 8, tzinfo=ny))
+    check("monthly: same day next month", alerts.next_due("monthly", 8, "America/New_York", last, now) == datetime(2026, 12, 22, 8, tzinfo=ny))
+    check("monthly clamps the day (Jan 31 -> Feb 28)", alerts.next_due("monthly", 8, "UTC", datetime(2027, 1, 31, 9, tzinfo=timezone.utc), now).date() == date(2027, 2, 28))
+    check("a bad timezone name does not crash", alerts.next_due("daily", 8, "Not/AZone", None, now) is not None and not alerts.valid_tz("Not/AZone"))
+    check("a run that is long overdue is due now, not skipped", alerts.next_due("weekly", 8, "UTC", datetime(2026, 1, 1, tzinfo=timezone.utc), now) < now)
+
+    counts = {}
+    start, today = date(2026, 1, 1), date(2026, 11, 22)
+
+    def count(a, b):
+        counts["calls"] = counts.get("calls", 0) + 1
+        return (b - a).days + 1                      # one paper a day
+    end, n = alerts.choose_window(count, start, today, 100)
+    check("a long backlog is taken in a window of at most the cap", n <= 100 and start <= end < today)
+    end, n = alerts.choose_window(lambda a, b: 3, start, today, 100)
+    check("a small result takes everything up to today", end == today and n == 3)
+    end, n = alerts.choose_window(lambda a, b: 500, start, today, 100)
+    check("one very busy day is not split further (ends, and reports the real count)", end == start and n == 500)
+
+    check("preprint searches drop PubMed field tags", alerts._epmc_terms('DADA2[Title/Abstract] OR "ADA2 deficiency"[tiab]') == 'DADA2 OR "ADA2 deficiency"')
+    check("title similarity flags a near-identical title", alerts._dup_note("Deficiency of adenosine deaminase 2: a systematic review of cases",
+          ([("Deficiency of Adenosine Deaminase 2 - a systematic review of cases.", "paper")], [alerts._norm_title("Deficiency of Adenosine Deaminase 2 - a systematic review of cases.")])) is not None)
+    check("different titles are not flagged", alerts._dup_note("Zebrafish model of vascular inflammation and neutrophil recruitment", ([("Mouse model of arthritis in older animals", "paper")], [alerts._norm_title("Mouse model of arthritis in older animals")])) is None)
+
+    check("/alerts/review is a reviewer page", access.classify("/org/exd/alerts/review") == ("reviewer", "exd"))
+    check("/alerts/review/decide is a reviewer page", access.classify("/org/exd/alerts/review/decide") == ("reviewer", "exd"))
+    check("/alerts is administrators only", access.classify("/org/exd/alerts") == ("admin", "exd"))
+    check("saving, running and settings are administrators only", all(access.classify(f"/org/exd/alerts/{x}")[0] == "admin" for x in ("save", "settings", "1/run", "preview", "retry")))
+    member = {"is_super": False, "orgs": {"exd": "member"}, "review": set()}
+    rev = {"is_super": False, "orgs": {"exd": "member"}, "review": {"exd"}}
+    admin = {"is_super": False, "orgs": {"exd": "admin"}, "review": set()}
+    check("a plain member cannot review", not auth.allows(member, "exd", "reviewer"))
+    check("a member allowed to review can, but cannot administer", auth.allows(rev, "exd", "reviewer") and not auth.allows(rev, "exd", "admin") and auth.allows(rev, "exd", "member"))
+    check("an administrator can review", auth.allows(admin, "exd", "reviewer"))
+    check("review permission in one organization does not carry to another", not auth.allows(rev, "other", "reviewer"))
+
+
+def rec(pmid, title, **kw):
+    return {"pmid": pmid, "doi": kw.pop("doi", f"10.1/{pmid}"), "title": title, "authors": ["Ada Lovelace"], "journal": "J Test", "year": 2026,
+            "abstract": "A long enough abstract about the topic. " * 8, "pub_types": kw.pop("pub_types", ["Journal Article"]), "pmcid": kw.pop("pmcid", None), **kw}
+
+
+def part2():
+    conn = connect()
+    slug = "zz-alerts-check"
+    sent = []
+    oid = None
+    real = (alerts.pubmed_search, alerts.epmc_search, sources.fetch_pubmed, alerts.folder_of, mailer.send, mailer.configured, sources.prepare_search,
+            sources.fetch_pmc_sections, sources.fetch_epmc_sections)
+    try:
+        conn.execute("DELETE FROM organizations WHERE slug = %s", (slug,))
+        oid = conn.execute("INSERT INTO organizations (slug, name) VALUES (%s, 'Alerts check') RETURNING id", (slug,)).fetchone()[0]
+        conn.execute("DELETE FROM users WHERE email = 'zz-alerts@example.org'")
+        auth.create_user(conn, "zz-alerts@example.org", "Rev One")
+        uid = conn.execute("SELECT id FROM users WHERE email = 'zz-alerts@example.org'").fetchone()[0]
+        conn.execute("INSERT INTO memberships (user_id, org_folder, role, can_review) VALUES (%s, 'zz-alerts-check', 'member', true) ON CONFLICT (user_id, org_folder) DO UPDATE SET can_review = true", (uid,))
+        conn.commit()
+        # an existing library paper, so we can check de-duplication
+        sources.save_paper(conn, oid, rec("100", "Existing paper about adenosine deaminase deficiency", doi="10.1/100"), "pubmed_id")
+
+        pubmed = {"ids": ["100", "101", "102", "103"]}
+        pm_recs = {"100": rec("100", "Existing paper about adenosine deaminase deficiency", doi="10.1/100"),
+                   "101": rec("101", "A new study of adenosine deaminase two in patients", pmcid="PMC1"),
+                   "102": rec("102", "Editorial on adenosine biology", pub_types=["Editorial"]),
+                   "103": rec("103", "Existing paper about adenosine deaminase deficiency (journal version)", doi="10.1/103")}
+        pre = [{**rec(None, "A preprint on DADA2 inflammation in mice and men", doi="10.1101/2026.1", is_preprint=True, epmc_id="PPR9", pub_types=["Preprint"]), "journal": "bioRxiv"}]
+        alerts.pubmed_search = lambda q, a, b, retmax=0: (len(pubmed["ids"]), pubmed["ids"][:retmax], {})
+        alerts.epmc_search = lambda q, a, b, retmax=0: (len(pre), pre[:retmax])
+        sources.fetch_pubmed = lambda ids, on_progress=None: {i: pm_recs[i] for i in ids}
+        alerts.folder_of = lambda c, o: "zz-alerts-check"
+        mailer.configured = lambda: True
+        mailer.send = lambda to, subject, text: sent.append((to, subject, text))
+        sources.prepare_search = lambda jid, org: (True, "")
+        sources.fetch_pmc_sections = lambda pmcid: None
+        sources.fetch_epmc_sections = lambda eid: None
+
+        os.environ["PUBBANK_BASE_URL"] = "https://example.test"
+        st = alerts.get_settings(conn, oid)
+        check("default settings: monthly limit $0 (nothing is spent until one is chosen), UTC", st["monthly_cap"] == 0 and st["timezone"] == "UTC")
+        check("settings are validated", alerts.save_settings(conn, oid, "abc", "UTC") and alerts.save_settings(conn, oid, "5", "Nope/Zone") and not alerts.save_settings(conn, oid, "12.5", "America/New_York"))
+        alerts.save_settings(conn, oid, "0", "UTC")
+        alerts._last_auto.clear()
+        check("with a $0 limit nothing is read and nothing is estimated", alerts.auto_extract(oid, force=True) is None)
+
+        # ---- the organization's own PubMed contact address
+        os.environ["NCBI_EMAIL"], os.environ["NCBI_API_KEY"] = "host@example.org", "hostkey" + "x" * 20
+        ncbi._current.set(None)
+        check("an organization with no email of its own never falls back to the host's address or key", ncbi.settings() == (None, None) and not ncbi.has_contact(oid))
+        try:
+            ncbi.kwargs()
+            check("a PubMed request without a contact email is refused", False)
+        except ncbi.MissingContact:
+            check("a PubMed request without a contact email is refused", True)
+        check("a bad email is refused", not ncbi.save(oid, "not-an-email", "")[0])
+        check("a bad key is refused", not ncbi.save(oid, "team@org.example", "has spaces!")[0])
+        check("a key without an email is refused (and does not wipe anything)", not ncbi.save(oid, "", "abcdefghij0123456789KEY1")[0])
+        check("saving an email works", ncbi.save(oid, "team@org.example", "")[0])
+        ncbi.use_org(oid)
+        check("the organization's own email is used, and never paired with the host's key", ncbi.settings() == ("team@org.example", None) and ncbi.pause() == 0.34)
+        check("the address is passed on every request", ncbi.kwargs() == {"email": "team@org.example", "api_key": None})
+        os.environ["PUBBANK_KEY_SECRET"] = "a-test-secret"
+        real_check = ncbi.check
+        ncbi.check = lambda e, k: (True, "")
+        try:
+            check("an API key is stored encrypted and only its last four characters are shown", ncbi.save(oid, "team@org.example", "abcdefghij0123456789KEY1")[0]
+                  and "abcdefghij" not in str(conn.execute("SELECT ncbi_key_enc FROM organizations WHERE id = %s", (oid,)).fetchone()[0])
+                  and ncbi.status(conn, oid)["key_last4"] == "KEY1")
+            ncbi.use_org(oid)
+            check("the saved key is used with the organization's email", ncbi.settings() == ("team@org.example", "abcdefghij0123456789KEY1") and ncbi.pause() == 0.11)
+            ncbi.save(oid, "other@org.example", "")
+            check("changing only the email keeps the saved key", ncbi.status(conn, oid)["key_last4"] == "KEY1" and ncbi.status(conn, oid)["email"] == "other@org.example")
+            ncbi.save(oid, "other@org.example", "", remove_key=True)
+            check("the key can be removed", ncbi.status(conn, oid)["key_last4"] == "")
+        finally:
+            ncbi.check = real_check
+            os.environ.pop("PUBBANK_KEY_SECRET", None)
+        ncbi.save(oid, "", "")
+        ncbi.use_org(oid)
+        check("clearing the email removes the contact (and the key): PubMed cannot be used again until one is entered", ncbi.settings()[0] is None and not ncbi.has_contact(oid))
+        os.environ.pop("NCBI_EMAIL"); os.environ.pop("NCBI_API_KEY")
+
+        form = {"name": "Test search", "query": "adenosine deaminase 2", "frequency": "weekly", "run_hour": "7", "start_date": "2026-01-01", "include_preprints": True, "recipients": [str(uid), "999999"]}
+        sid, err = alerts.save_search(conn, oid, "zz-alerts-check", None, None, form)
+        check("a search saves", sid and not err)
+        s = alerts.get_search(conn, sid)
+        check("only people who may review are kept as recipients", s["recipients"] == [uid])
+        check("a bad search is refused with a message", alerts.save_search(conn, oid, "zz-alerts-check", None, None, {**form, "name": ""})[1] != "")
+
+        alerts.run_search(sid)
+        check("a search will not run until the organization has entered a PubMed contact email", conn.execute("SELECT count(*) FROM search_hits WHERE org_id = %s", (oid,)).fetchone()[0] == 0
+              and "contact email" in (alerts.get_search(conn, sid)["last_status"] or ""))
+        ncbi.save(oid, "team@org.example", "")
+        alerts.run_search(sid)
+        hits = conn.execute("SELECT hit_key, status, text_hint, possible_dup IS NOT NULL FROM search_hits WHERE org_id = %s ORDER BY hit_key", (oid,)).fetchall()
+        keys = {h[0]: h for h in hits}
+        check("new papers are queued (one journal paper, one near-duplicate, one preprint)", set(keys) == {"pmid:101", "pmid:103", "doi:10.1101/2026.1"})
+        check("the paper already in the library and the editorial are not queued", "pmid:100" not in keys and "pmid:102" not in keys)
+        check("full-text hint, preprint hint", keys["pmid:101"][2] == "pmc" and keys["doi:10.1101/2026.1"][2] == "preprint")
+        check("a near-identical title is flagged", keys["pmid:103"][3] and not keys["pmid:101"][3])
+        check("the recipient was emailed once, with a link and no auto-add", len(sent) == 1 and "example.test/org/zz-alerts-check/alerts/review" in sent[0][2] and "3 new papers" in sent[0][1])
+        s = alerts.get_search(conn, sid)
+        check("the schedule moved forward and the status was recorded", s["next_due_at"] > datetime.now(timezone.utc) and "3 new papers" in s["last_status"])
+
+        alerts.run_search(sid)
+        check("running again queues nothing twice and sends no second email", conn.execute("SELECT count(*) FROM search_hits WHERE org_id = %s", (oid,)).fetchone()[0] == 3 and len(sent) == 1)
+
+        ids = {k: h for k, h in zip(keys, [conn.execute("SELECT id FROM search_hits WHERE org_id = %s AND hit_key = %s", (oid, k)).fetchone()[0] for k in keys])}
+        check("rejecting works once", alerts.decide(conn, oid, [ids["pmid:103"]], "reject", uid) == 1 and alerts.decide(conn, oid, [ids["pmid:103"]], "approve", uid) == 0)
+        alerts.run_search(sid)
+        check("a rejected paper never comes back", conn.execute("SELECT status FROM search_hits WHERE hit_key = 'pmid:103' AND org_id = %s", (oid,)).fetchone()[0] == "rejected")
+        check("another organization's papers cannot be decided", alerts.decide(conn, oid + 99999, [ids["pmid:101"]], "approve", uid) == 0)
+
+        check("two approvals count both", alerts.decide(conn, oid, [ids["pmid:101"], ids["doi:10.1101/2026.1"]], "approve", uid) == 2)
+        alerts.process_approved(oid)
+        added = conn.execute("SELECT hit_key, status, paper_id FROM search_hits WHERE org_id = %s AND status = 'added' ORDER BY hit_key", (oid,)).fetchall()
+        check("approved papers are added to the library", len(added) == 2 and all(a[2] for a in added))
+        p = {r[0]: r for r in conn.execute("SELECT pmid, text_level, is_preprint, source FROM papers WHERE org_id = %s AND (pmid = '101' OR is_preprint)", (oid,))}
+        check("the preprint is labelled and abstract-only; both came from alerts", any(r[2] for r in p.values()) and all(r[1] == "abstract_only" and r[3] == "alert" for r in p.values()))
+        check("the added papers wait to be read by the AI", len(alerts.backlog_ids(conn, oid)) == 2)
+
+        conn.execute("INSERT INTO alert_extractions (org_id, run_id, est_usd) VALUES (%s, 0, 7.50)", (oid,))
+        conn.commit()
+        check("the month's spending adds up estimates for runs in flight", abs(alerts.month_spent(conn, oid, "UTC") - 7.5) < 1e-6)
+
+        alerts.set_active(conn, oid, sid, False)
+        check("a paused search is not picked up", conn.execute("SELECT count(*) FROM saved_searches WHERE id = %s AND active AND next_due_at <= now() + interval '10 years'", (sid,)).fetchone()[0] == 0)
+    finally:
+        (alerts.pubmed_search, alerts.epmc_search, sources.fetch_pubmed, alerts.folder_of, mailer.send, mailer.configured, sources.prepare_search,
+         sources.fetch_pmc_sections, sources.fetch_epmc_sections) = real
+        conn.rollback()
+        if oid:
+            for t in ("alert_extractions", "search_hits", "saved_searches", "alert_settings", "chunks", "extractions", "papers"):
+                conn.execute(f"DELETE FROM {t} WHERE org_id = %s", (oid,))
+            conn.execute("DELETE FROM organizations WHERE id = %s", (oid,))
+        conn.execute("DELETE FROM memberships WHERE org_folder = 'zz-alerts-check'")
+        conn.execute("DELETE FROM users WHERE email = 'zz-alerts@example.org'")
+        conn.commit()
+        conn.close()
+
+
+if __name__ == "__main__":
+    part1()
+    part2()
+    print("all checks passed" if not bad else f"{bad} PROBLEM(S)")
+    sys.exit(1 if bad else 0)

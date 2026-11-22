@@ -202,6 +202,7 @@
       body.appendChild(el("div", "srcmeta", [by, s.journal, s.year].filter(Boolean).join(" · ")));
       const tags = el("div", "tags");
       if (s.text_level === "abstract_only") tags.appendChild(el("span", "tag warn", "Abstract only"));
+      if (s.is_preprint) tags.appendChild(el("span", "tag warn", "Preprint (not peer reviewed)"));
       for (const x of s.extracted || []) { const [k, ...v] = x.split(": "); tags.appendChild(el("span", "tag" + (k === "Reagents" ? " warn" : ""), (k === "Study" ? "" : k + ": ") + v.join(": ").slice(0, 70))); }
       body.appendChild(tags);
       const links = el("div", "srclinks");

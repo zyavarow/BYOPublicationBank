@@ -9,8 +9,11 @@
     <a class="exit {{ 'on' if active == 'ask' }}" href="/org/{{ org.folder }}/workspace"{% if active == 'ask' %} aria-current="page"{% endif %}>{{ 'Ask' if active == 'ask' else 'Workspace' }}</a>
     {% if can_admin(request.state.user, org.folder) %}
     <a class="exit {{ 'on' if active == 'admin' }}" href="/org/{{ org.folder }}/admin"{% if active == 'admin' %} aria-current="page"{% endif %}>Admin</a>
+    <a class="exit {{ 'on' if active == 'alerts' }}" href="/org/{{ org.folder }}/alerts"{% if active == 'alerts' %} aria-current="page"{% endif %}>New papers</a>
     <a class="exit {{ 'on' if active == 'people' }}" href="/org/{{ org.folder }}/people"{% if active == 'people' %} aria-current="page"{% endif %}>People</a>
     <a class="exit" href="/org/{{ org.folder }}/step/1">Setup</a>
+    {% elif can_review(request.state.user, org.folder) %}
+    <a class="exit {{ 'on' if active == 'review' }}" href="/org/{{ org.folder }}/alerts/review"{% if active == 'review' %} aria-current="page"{% endif %}>Review papers</a>
     {% endif %}
     {% include "_usernav.html" %}
   </nav>

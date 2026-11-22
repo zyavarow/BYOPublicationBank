@@ -176,8 +176,12 @@ def user_for_token(conn, token):
                           WHERE s.token_hash = %s AND s.expires_at > now() AND u.active""", (_digest(token),)).fetchone()
     if not row:
         return None
-    orgs = {f: r for f, r in conn.execute("SELECT org_folder, role FROM memberships WHERE user_id = %s", (row[0],))}
-    return {"id": row[0], "email": row[1], "name": row[2], "is_super": row[3], "orgs": orgs}
+    orgs, review = {}, set()
+    for f, r, can in conn.execute("SELECT org_folder, role, can_review FROM memberships WHERE user_id = %s", (row[0],)):
+        orgs[f] = r
+        if can:
+            review.add(f)
+    return {"id": row[0], "email": row[1], "name": row[2], "is_super": row[3], "orgs": orgs, "review": review}
 
 
 # ---------------------------------------------------------------------------------------------- who may do what
@@ -189,8 +193,18 @@ def role_in(user, folder):
 
 
 def allows(user, folder, need):
+    """need is 'member', 'reviewer' (an administrator, or a member allowed to approve new papers) or 'admin'."""
     r = role_in(user, folder)
-    return r == "admin" or (r == "member" and need == "member")
+    if r == "admin":
+        return True
+    if r != "member":
+        return False
+    return need == "member" or (need == "reviewer" and folder in (user.get("review") or ()))
+
+
+def set_reviewer(conn, user_id, folder, on):
+    """Let a member approve new papers (or stop). Only members: administrators can always review."""
+    return conn.execute("UPDATE memberships SET can_review = %s WHERE user_id = %s AND org_folder = %s AND role = 'member'", (bool(on), user_id, folder)).rowcount
 
 
 def is_any_admin(user):
@@ -240,8 +254,8 @@ def add_member(conn, user_id, folder, role):
 
 def people(conn, folder):
     """Everyone with access to this organization (not counting super users, who can reach all of them)."""
-    return [{"id": r[0], "email": r[1], "name": r[2], "role": r[3], "active": r[4], "last_login": r[5]} for r in conn.execute(
-        """SELECT u.id, u.email, u.name, m.role, u.active, u.last_login FROM memberships m JOIN users u ON u.id = m.user_id
+    return [{"id": r[0], "email": r[1], "name": r[2], "role": r[3], "active": r[4], "last_login": r[5], "can_review": r[6]} for r in conn.execute(
+        """SELECT u.id, u.email, u.name, m.role, u.active, u.last_login, m.can_review FROM memberships m JOIN users u ON u.id = m.user_id
            WHERE m.org_folder = %s ORDER BY m.role, lower(u.email)""", (folder,))]
 
 

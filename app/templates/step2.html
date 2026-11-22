@@ -5,6 +5,7 @@
 {{ steps(org, 2) }}
 <div class="eyebrow link step-eyebrow">Step two</div>
 <h1>Build the publication bank</h1>
+{% if flash %}<div class="flash{{ ' err' if flash_error }}" role="{{ 'alert' if flash_error else 'status' }}">{{ flash }}</div>{% endif %}
 <p class="lede">Three ways in. Use whichever matches what you have, and mix them freely: each paper is added once, even if it arrives by more than one route.</p>
 
 <div id="addCard" data-folder="{{ org.folder }}"{% if running_job %} data-running="{{ running_job }}"{% endif %}>
@@ -82,6 +83,7 @@
         <div class="actions"><span class="count" id="pmidCount">0 IDs detected</span><button type="button" class="btn small" id="pmidGo" disabled>Fetch &amp; add</button></div>
         <div class="hint" id="pmidTime"></div>
       </div>
+      {% with back = 'step2' %}{% include "_ncbi.html" %}{% endwith %}
       <div class="proscons">
         <div><h3>Good for</h3><ul>
           <li>The simplest start: paste a list, no files.</li>

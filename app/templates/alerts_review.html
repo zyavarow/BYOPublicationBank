@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% from "_orgbar.html" import orgbar with context %}
+{% block title %}Review papers · {{ org.name }} · BYO Publication Bank{% endblock %}
+{% block topbar %}{{ orgbar(org, 'review', 'Review new papers') }}{% endblock %}
+{% block body %}
+<div class="eyebrow link step-eyebrow">New papers</div>
+<h1>Review new papers</h1>
+<p class="lede">Tick the papers that belong in the {{ org.name }} library and choose <em>Add to library</em>. Papers you mark <em>Not relevant</em> are remembered and will not come back. Nothing is added until you approve it.</p>
+{% if msg %}<div class="flash" role="status">{{ msg }}</div>{% endif %}
+{% if err %}<div class="flash err" role="alert">{{ err }}</div>{% endif %}
+{% if busy %}<div class="flash" role="status">{{ busy }} approved paper{{ '' if busy == 1 else 's' }} being added to the library now. Refresh in a minute.</div>{% endif %}
+
+{% if not total %}
+<section class="sec last"><p class="plain">Nothing is waiting for review. New papers from your saved searches will appear here.</p></section>
+{% else %}
+<form method="post" action="/org/{{ org.folder }}/alerts/review/decide" id="reviewForm">
+  <div class="web-row center">
+    <label class="check"><input type="checkbox" id="all"> Select all {{ total }}</label>
+    <button class="btn small" type="submit" name="action" value="approve">Add selected to library</button>
+    <button class="btn small line" type="submit" name="action" value="reject">Not relevant</button>
+  </div>
+  {% for search, hits in groups.items() %}
+  <section class="sec">
+    <h2>{{ search }} <span class="n">{{ hits|length }} paper{{ '' if hits|length == 1 else 's' }}</span></h2>
+    {% for h in hits %}
+    <div class="hitrow">
+      <label class="check"><input type="checkbox" class="pick" name="ids" value="{{ h.id }}"> <strong>{{ h.title }}</strong></label>
+      <div class="n">{{ h.rec.authors[:4]|join(', ') }}{{ ' et al.' if h.rec.authors|length > 4 }} · {{ h.rec.journal }}{% if h.rec.year %} · {{ h.rec.year }}{% endif %}
+        {% if h.rec.pmid %} · <a href="https://pubmed.ncbi.nlm.nih.gov/{{ h.rec.pmid }}/" target="_blank" rel="noopener">PubMed</a>{% elif h.rec.doi %} · <a href="https://doi.org/{{ h.rec.doi }}" target="_blank" rel="noopener">Preprint</a>{% endif %}</div>
+      <div class="n">
+        {% if h.hint == 'preprint' %}<span class="tag">Preprint</span> not peer reviewed; added as abstract only unless the preprint server shares the full text{% elif h.hint == 'pmc' %}Free full text may be available{% else %}<span class="tag warn">Abstract only</span> no free full text found{% endif %}</div>
+      {% if h.dup %}<div class="n warn-text">{{ h.dup }}</div>{% endif %}
+      {% if h.rec.abstract %}<details><summary class="n">Abstract</summary><p class="plain">{{ h.rec.abstract }}</p></details>{% endif %}
+    </div>
+    {% endfor %}
+  </section>
+  {% endfor %}
+</form>
+<script>
+document.getElementById("all").addEventListener("change", (e) => { for (const c of document.querySelectorAll(".pick")) c.checked = e.target.checked; });
+</script>
+{% endif %}
+{% endblock %}

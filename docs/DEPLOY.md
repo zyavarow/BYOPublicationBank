@@ -172,3 +172,14 @@ An administrator can make a reset link for a member on the People page, but nobo
 4. For the copy on your own laptop, run it with `--local` instead (it uses `DATABASE_URL` from `.env`, so there is no address to paste).
 
 The script never prints the database address, and nothing on the website changes, so nothing needs to be redeployed. If the page says "Too many attempts. Please wait 15 minutes", that counter is kept in the server's memory: waiting 15 minutes or redeploying the service clears it.
+
+## New-paper alerts (saved PubMed searches)
+
+Administrators schedule searches on the **New papers** page; nothing is added without a person's approval. For it to work on a hosted site:
+
+- Email must be set up (Resend or SMTP, above) and `PUBBANK_BASE_URL` must be set, so the alert emails can carry a working link to the review page.
+- Each organization can enter its own PubMed contact email (and optional free NCBI API key) on the New papers page or on Setup step 2; PubMed asks automated tools to identify themselves. An organization MUST enter its own contact email before PubMed can be used (PubMed ID or reference imports, saved searches): there is no fallback to the owner's address, and the host's `NCBI_EMAIL` / `NCBI_API_KEY` are no longer used by the web app. The API key is optional (about 3 requests a second without one, 10 with one). Storing an organization's key needs `PUBBANK_KEY_SECRET`, as for the Anthropic key. After deploying, each existing organization must enter its email once (including the Test site).
+- Searches run from a background thread inside the web service, once a minute checks what is due. The schedule is stored in the database, so a redeploy or restart never skips a run: anything overdue runs at the next check. If you run more than one copy of the service, that is fine; each due search is claimed by exactly one of them.
+- `PUBBANK_ALERTS_OFF=1` switches scheduled checks off (use it on a laptop or a preview site you do not want contacting PubMed).
+- bioRxiv and medRxiv preprints come from Europe PMC (a free service, no key). Preprints are labelled everywhere they appear.
+- The extraction of approved papers (with the schema already set up) is the only cost. Each organization sets a monthly limit on the same page; it starts at $0, so nothing is spent until an administrator chooses an amount.

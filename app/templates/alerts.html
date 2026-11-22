@@ -1,0 +1,160 @@
+{% extends "base.html" %}
+{% from "_orgbar.html" import orgbar with context %}
+{% block title %}New papers · {{ org.name }} · BYO Publication Bank{% endblock %}
+{% block topbar %}{{ orgbar(org, 'alerts', 'New papers') }}{% endblock %}
+{% block body %}
+<div class="eyebrow link step-eyebrow">New papers</div>
+<h1>Keep the library up to date</h1>
+<p class="lede">Save a PubMed search and it runs on a schedule. New papers wait in a queue, the people you choose are emailed, and nothing is added to the library until someone approves it.</p>
+{% if msg %}<div class="flash" role="status">{{ msg }}</div>{% endif %}
+{% if err %}<div class="flash err" role="alert">{{ err }}</div>{% endif %}
+{% if not ncbi.email %}<div class="flash err" role="alert">Add your organization's PubMed contact email (under <a href="#ncbiBox">PubMed access</a> below) before saved searches can run.</div>{% endif %}
+{% if not mail_ok %}<div class="flash err" role="alert">Email is not set up on this installation, so no alert emails will be sent. New papers still appear in the queue below; check it by hand.</div>{% endif %}
+
+{% if pending or in_progress %}
+<section class="sec">
+  {% if pending %}<p><strong>{{ pending }}</strong> paper{{ '' if pending == 1 else 's' }} waiting for review. <a href="/org/{{ org.folder }}/alerts/review">Review them</a></p>{% endif %}
+  {% if in_progress %}<p>{{ in_progress }} approved paper{{ '' if in_progress == 1 else 's' }} being added to the library now. Refresh this page in a minute.</p>{% endif %}
+</section>
+{% endif %}
+
+<section class="sec">
+  <h2>Saved searches</h2>
+  {% if not searches %}<p class="plain">No searches yet. Add one below.</p>{% endif %}
+  {% if searches %}
+  <div class="tablewrap"><table class="banktable" id="searchTable">
+    {% for s in searches %}
+    <tr data-id="{{ s.id }}" data-name="{{ s.name }}" data-query="{{ s.query }}" data-frequency="{{ s.frequency }}" data-hour="{{ s.run_hour }}"
+        data-start="{{ s.start_date.isoformat() }}" data-pre="{{ 'yes' if s.include_preprints }}" data-empty="{{ 'yes' if s.email_if_empty }}" data-recips="{{ s.recipients|join(',') }}">
+      <td class="t"><strong>{{ s.name }}</strong>{% if not s.active %} <span class="tag">Paused</span>{% endif %}
+        <div class="n">{{ s.query[:140] }}{{ '…' if s.query|length > 140 }}</div>
+        <div class="n">{{ freqs[s.frequency] }} at {{ '%d:00 %s'|format((s.run_hour % 12) or 12, 'a.m.' if s.run_hour < 12 else 'p.m.') }}{% if s.include_preprints %} · includes preprints{% endif %}{% if s.due_label %} · next check {{ s.due_label }}{% endif %}</div></td>
+      <td class="j">{% if s.last_run_at %}Last checked {{ s.last_label }}<div class="n">{{ s.last_status }}</div>{% else %}Not checked yet{% endif %}
+        {% if s.last_mail_error %}<div class="n warn-text">Email problem: {{ s.last_mail_error }}</div>{% endif %}</td>
+      <td class="ra">
+        <button type="button" class="linkbtn editBtn">Edit</button>
+        <form method="post" action="/org/{{ org.folder }}/alerts/{{ s.id }}/run" class="inline"><button class="linkbtn" type="submit">Run now</button></form>
+        <form method="post" action="/org/{{ org.folder }}/alerts/{{ s.id }}/toggle" class="inline"><input type="hidden" name="active" value="{{ '' if s.active else 'yes' }}"><button class="linkbtn" type="submit">{{ 'Pause' if s.active else 'Resume' }}</button></form>
+        <form method="post" action="/org/{{ org.folder }}/alerts/{{ s.id }}/delete" class="inline" onsubmit="return confirm('Remove this saved search? Papers it already found stay in the queue.')"><button class="linkbtn danger" type="submit">Remove</button></form></td>
+    </tr>
+    {% endfor %}
+  </table></div>
+  {% endif %}
+</section>
+
+<section class="sec" id="formSec">
+  <h2 id="formTitle">Add a search</h2>
+  <form method="post" action="/org/{{ org.folder }}/alerts/save" id="searchForm" class="stack">
+    <input type="hidden" name="id" id="f_id" value="">
+    <div><label class="lab" for="f_name">Name</label><input type="text" id="f_name" name="name" maxlength="80" required placeholder="e.g. DADA2 new research"></div>
+    <div><label class="lab" for="f_query">PubMed search</label>
+      <textarea id="f_query" name="query" rows="3" maxlength="1000" required placeholder='e.g. ("deficiency of adenosine deaminase 2"[Title/Abstract] OR DADA2[Title/Abstract])'></textarea>
+      <div class="hint">Use PubMed's own search syntax: build and test the search at pubmed.ncbi.nlm.nih.gov, then paste it here. Use "Check how many papers this finds" below to see whether it is too broad or too narrow.</div></div>
+    <div class="web-row end">
+      <div class="g1"><label class="lab" for="f_frequency">How often</label>
+        <select id="f_frequency" name="frequency">{% for k, label in freqs.items() %}<option value="{{ k }}"{{ ' selected' if k == 'weekly' }}>{{ label }}</option>{% endfor %}</select></div>
+      <div class="g1"><label class="lab" for="f_hour">Time of day ({{ st.timezone }})</label>
+        <select id="f_hour" name="run_hour">{% for h in range(24) %}<option value="{{ h }}"{{ ' selected' if h == 8 }}>{{ '%d:00 %s'|format((h % 12) or 12, 'a.m.' if h < 12 else 'p.m.') }}</option>{% endfor %}</select></div>
+      <div class="g1"><label class="lab" for="f_start">Look for papers added since</label><input type="date" id="f_start" name="start_date" value="{{ default_start }}" required></div>
+    </div>
+    <div class="hint">The start date is the day your library was last updated. Move it earlier to also catch up on older papers; they go into the same review queue, in batches of up to {{ per_run }} per check.</div>
+    <label class="check"><input type="checkbox" id="f_pre" name="include_preprints" value="yes"> Also look for bioRxiv and medRxiv preprints (not peer reviewed; they are labelled as preprints everywhere). Preprints are searched by your words only: PubMed field tags like [Title/Abstract] are ignored for them.</label>
+    <div>
+      <div class="lab">Who is emailed</div>
+      {% for p in people %}<label class="check"><input type="checkbox" class="f_recip" name="recipients" value="{{ p.id }}"> {{ p.name }} <span class="n">({{ p.email }}{{ ', can review' if p.role == 'member' }})</span></label>{% endfor %}
+      <div class="hint">Administrators and members who are allowed to review papers (set that on the People page). If you choose no one, the alerts come to you.</div>
+    </div>
+    <label class="check"><input type="checkbox" id="f_empty" name="email_if_empty" value="yes"> Also email me when a check finds nothing new, to confirm it ran</label>
+    <div class="web-row">
+      <button type="button" class="btn small line" id="previewBtn">Check how many papers this finds</button>
+      <button type="submit" class="btn small" id="saveBtn">Save search</button>
+      <button type="button" class="linkbtn" id="cancelEdit" hidden>Cancel editing</button>
+    </div>
+    <div class="hint" id="previewOut" role="status"></div>
+  </form>
+</section>
+
+<section class="sec">
+  <h2>Extraction of new papers</h2>
+  <p class="plain">Approved papers are run through the AI extraction you set up in Setup, so they get the same fields as the rest of the library. Until a monthly limit is set below, new papers are added to the library and can be found by questions, but they are not extracted, so they will not appear in the search categories (the filters such as study type, model system and techniques).</p>
+  <form method="post" action="/org/{{ org.folder }}/alerts/settings" class="stack">
+    <div class="web-row end">
+      <div class="g1"><label class="lab" for="s_cap">Monthly limit (US dollars)</label><input type="number" id="s_cap" name="monthly_cap" min="0" max="10000" step="0.5" value="{{ '%.2f'|format(st.monthly_cap) }}"></div>
+      <div class="g2"><label class="lab" for="s_tz">Timezone for schedules and for the month</label><input type="text" id="s_tz" name="timezone" list="zones" value="{{ st.timezone }}"><datalist id="zones">{% for z in zones %}<option value="{{ z }}">{% endfor %}</datalist></div>
+      <button class="btn small" type="submit">Save</button>
+    </div>
+    <div class="hint">So far this month: about ${{ '%.2f'|format(spent) }} of ${{ '%.2f'|format(st.monthly_cap) }} used (${{ '%.2f'|format(remaining) }} left). If the limit would be passed, extraction pauses, administrators are emailed, and it resumes next month or when you raise the limit. Changing the timezone moves each search's schedule with it.</div>
+  </form>
+  {% if backlog %}
+  <div class="linkready" role="status">
+    <strong>{{ backlog }} added paper{{ '' if backlog == 1 else 's' }} waiting for extraction.</strong>
+    {% if problem %}<div class="hint warn-text">{{ problem }} Fix this in Setup before papers can be extracted.</div>
+    {% elif st.monthly_cap <= 0 %}<div class="hint">Set a monthly limit above to start.{% if est %} Extracting these would cost about ${{ '%.2f'|format(est.expected) }} (at most about ${{ '%.2f'|format(est.high) }}).{% endif %}</div>
+    {% elif est %}<div class="hint">They will be extracted automatically within your limit. Expected cost about ${{ '%.2f'|format(est.expected) }} (at most about ${{ '%.2f'|format(est.high) }}).</div>{% endif %}
+  </div>
+  {% endif %}
+</section>
+
+<section class="sec">
+  <h2>PubMed access</h2>
+  {% with back = 'alerts' %}{% include "_ncbi.html" %}{% endwith %}
+</section>
+
+{% if failed %}
+<section class="sec">
+  <h2>Could not be added</h2>
+  <ul>{% for f in failed %}<li>{{ f.title }} <span class="n">{{ f.error }}</span></li>{% endfor %}</ul>
+  <form method="post" action="/org/{{ org.folder }}/alerts/retry"><button class="btn small line" type="submit">Try these again</button></form>
+</section>
+{% endif %}
+
+<section class="sec last">
+  <h2>Recently added (30 days)</h2>
+  {% if not recent %}<p class="plain">Nothing added from saved searches yet.</p>{% else %}
+  <div class="tablewrap"><table class="banktable">
+    {% for r in recent %}
+    <tr><td class="t">{{ r.title }}</td>
+      <td class="j">{% if r.preprint %}<span class="tag">Preprint</span> {% endif %}{% if r.level == 'full_text' %}Full text{% elif r.level == 'abstract_only' %}<span class="tag warn">Abstract only</span> the free full text was not available{% else %}{{ r.level or 'processing' }}{% endif %}</td>
+      <td class="j">{{ r.when.strftime('%b %d') }}</td></tr>
+    {% endfor %}
+  </table></div>
+  <p class="secnote">Papers marked abstract only are searchable and cited as such. If you want the full text, upload the PDF on the Setup page.</p>
+  {% endif %}
+</section>
+
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const folder = {{ org.folder|tojson }};
+  const form = $("searchForm");
+  const reset = () => {
+    form.reset(); $("f_id").value = ""; $("formTitle").textContent = "Add a search"; $("cancelEdit").hidden = true; $("previewOut").textContent = "";
+    $("f_start").value = {{ default_start|tojson }};
+  };
+  for (const b of document.querySelectorAll(".editBtn")) b.addEventListener("click", () => {
+    const d = b.closest("tr").dataset;
+    $("f_id").value = d.id; $("f_name").value = d.name; $("f_query").value = d.query; $("f_frequency").value = d.frequency; $("f_hour").value = d.hour;
+    $("f_start").value = d.start; $("f_pre").checked = d.pre === "yes"; $("f_empty").checked = d.empty === "yes";
+    const ids = (d.recips || "").split(",");
+    for (const c of document.querySelectorAll(".f_recip")) c.checked = ids.includes(c.value);
+    $("formTitle").textContent = "Edit search"; $("cancelEdit").hidden = false; $("formSec").scrollIntoView({ behavior: "smooth" });
+  });
+  $("cancelEdit").addEventListener("click", reset);
+  $("previewBtn").addEventListener("click", async () => {
+    const out = $("previewOut"); out.textContent = "Checking PubMed…";
+    const body = new URLSearchParams({ query: $("f_query").value, start_date: $("f_start").value, include_preprints: $("f_pre").checked ? "yes" : "" });
+    try {
+      const r = await fetch(`/org/${folder}/alerts/preview`, { method: "POST", body });
+      const d = await r.json();
+      if (d.error) { out.textContent = d.error; return; }
+      let t = `PubMed has ${d.pubmed.toLocaleString()} paper${d.pubmed === 1 ? "" : "s"} matching since that date`;
+      if (d.preprints !== null) t += `, plus ${d.preprints.toLocaleString()} preprint${d.preprints === 1 ? "" : "s"}`;
+      t += ". " + ((d.pubmed + (d.preprints || 0)) > 500 ? "That is a lot to review: consider narrowing the search or a later start date. " : "");
+      if (d.translation) t += `PubMed read your search as: ${d.translation}. `;
+      if (d.warnings.length) t += d.warnings.join(" ");
+      out.textContent = t;
+    } catch (e) { out.textContent = "Could not check right now."; }
+  });
+})();
+</script>
+{% endblock %}

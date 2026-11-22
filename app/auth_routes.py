@@ -456,6 +456,17 @@ def register(app, page):
         url = str(request.base_url).rstrip("/") + "/signin/" + token
         return _people_page(request, folder, link=url, link_note=f"Sign-in link for {target[0]}. It works once and expires in {auth.MANUAL_LINK_HOURS} hours.")
 
+    @app.post("/org/{folder}/people/reviewer")
+    def people_reviewer(request: Request, folder: str, user_id: int = Form(...), on: str = Form("")):
+        """Allow (or stop allowing) a member to approve new papers found by saved searches. Administrators can always review."""
+        if not orgs.valid_folder(folder):
+            return HTMLResponse("Unknown organization", status_code=404)
+        with connect() as conn:
+            if auth.set_reviewer(conn, user_id, folder, on == "yes"):
+                auth.audit(conn, request.state.user["id"], "reviewer_" + ("granted" if on == "yes" else "removed"), f"{folder} user {user_id}")
+            conn.commit()
+        return RedirectResponse(f"/org/{folder}/people", status_code=303)
+
     @app.post("/org/{folder}/people/remove")
     def people_remove(request: Request, folder: str, user_id: int = Form(...)):
         if not orgs.valid_folder(folder):

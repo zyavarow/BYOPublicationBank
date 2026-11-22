@@ -22,9 +22,9 @@ from fastapi.templating import Jinja2Templates  # noqa: E402
 
 from starlette.concurrency import run_in_threadpool  # noqa: E402
 
-from app import access, auth_routes, signup_routes, terms_routes  # noqa: E402
+from app import access, alerts_routes, auth_routes, signup_routes, terms_routes  # noqa: E402
 from app.colors import guide_colors, logo_colors, pull_colors  # noqa: E402
-from pubbank import adminlog, allowlist, apikey, ask as asker, auth, bundle, erase, feedback, mailer, migrations, quotes, registry, bank, batch_run, index as search_index, orgs, overlay_edit, pdfs, pgvec, review, samples, schema_ai, schema_edit, search, sources, terms, topic  # noqa: E402
+from pubbank import adminlog, alerts, allowlist, ncbi, apikey, ask as asker, auth, bundle, erase, feedback, mailer, migrations, quotes, registry, bank, batch_run, index as search_index, orgs, overlay_edit, pdfs, pgvec, review, samples, schema_ai, schema_edit, search, sources, terms, topic  # noqa: E402
 from pubbank.db import connect  # noqa: E402
 
 LINK_KEY = re.compile(r"^(/(?:invite|signin)/)[^/?\s]+")
@@ -65,7 +65,8 @@ def _static_v(path):
 
 templates.env.globals["static_v"] = _static_v
 templates.env.globals["can_admin"] = lambda user, folder: auth.allows(user, folder, "admin")
-templates.env.globals["login_mode"] = auth.login_mode            # password, both or link: templates show the matching sign-in controls
+templates.env.globals["can_review"] = lambda user, folder: auth.allows(user, folder, "reviewer")
+templates.env.globals["login_mode"] = auth.login_mode           # password, both or link: templates show the matching sign-in controls
 templates.env.globals["test_env"] = os.environ.get("PUBBANK_ENV", "").strip().lower() == "test"      # shows the TEST ENVIRONMENT bar on every page
 templates.env.globals["money"] = lambda v: "under 1 cent" if v < 0.01 else f"${v:.2f}"
 
@@ -146,7 +147,7 @@ def _gate(request):
             return RedirectResponse("/terms?next=" + quote_plus(nxt), status_code=303)
         return JSONResponse({"error": "Please open the site again and accept the Member Terms first.", "terms": True}, status_code=403)
     ok = {"any": True, "super": user["is_super"], "admin_any": auth.is_any_admin(user), "creator": creator,
-          "member": auth.allows(user, folder, "member"), "admin": auth.allows(user, folder, "admin")}[level]
+          "member": auth.allows(user, folder, "member"), "reviewer": auth.allows(user, folder, "reviewer"), "admin": auth.allows(user, folder, "admin")}[level]
     if not ok:
         if wants_page:
             return HTMLResponse("<p style='font-family:sans-serif;margin:40px'>You do not have access to this page. <a href='/'>Back to your organizations</a></p>", status_code=403)
@@ -433,8 +434,11 @@ def _org_id(conn, org):
     return conn.execute("SELECT id FROM organizations WHERE slug = %s", (slug,)).fetchone()[0]
 
 
+alerts_routes.register(app, _page, _org_or_404, _org_id)
+
+
 @app.get("/org/{folder}/step/2", response_class=HTMLResponse)
-def step2(request: Request, folder: str, q: str = "", status: str = "", p: int = 1):
+def step2(request: Request, folder: str, q: str = "", status: str = "", p: int = 1, msg: str = "", err: str = ""):
     org = _org_or_404(folder)
     if org is None:
         return HTMLResponse("Unknown organization", status_code=404)
@@ -444,7 +448,8 @@ def step2(request: Request, folder: str, q: str = "", status: str = "", p: int =
         counts = bank.counts(conn, oid)
         items, total, pages, p = bank.page(conn, oid, q.strip(), status, p)
         idx = search_index.status(conn, oid)
-    return _page(request, "step2.html", org=org, idx=idx, running_job=sources.running_import(oid), counts=counts, items=items, total=total, pages=pages, p=p, q=q, status=status,
+        ncbi_status = ncbi.status(conn, oid)
+    return _page(request, "step2.html", org=org, idx=idx, ncbi=ncbi_status, flash=err or msg, flash_error=bool(err), running_job=sources.running_import(oid), counts=counts, items=items, total=total, pages=pages, p=p, q=q, status=status,
                  statuses=bank.STATUS_LABELS)
 
 
@@ -461,6 +466,8 @@ def add_pmids(folder: str, ids: str = Form("")):
         return JSONResponse({"error": "That is more than 10,000 IDs at once; please add them in smaller batches."}, status_code=400)
     with connect() as conn:
         oid = _org_id(conn, org)
+    if not ncbi.has_contact(oid):
+        return JSONResponse({"error": ncbi.MISSING}, status_code=400)
     if sources.busy(oid):
         return JSONResponse({"error": "Another import for this organization is still running. Wait for it to finish."}, status_code=409)
     jid = sources.new_job("pmid", f"{len(good)} PubMed IDs", oid, f"about {_mins(len(good) * 1.5)} for {len(good)} papers")
@@ -484,6 +491,8 @@ def add_reference(folder: str, file: UploadFile):
         return JSONResponse({"error": f"That file has {len(records)} references; please split it into files of up to 3,000."}, status_code=400)
     with connect() as conn:
         oid = _org_id(conn, org)
+    if not ncbi.has_contact(oid):
+        return JSONResponse({"error": ncbi.MISSING}, status_code=400)
     if sources.busy(oid):
         return JSONResponse({"error": "Another import for this organization is still running. Wait for it to finish."}, status_code=409)
     jid = sources.new_job("reference", f"{len(records)} references ({fmt})", oid, f"about {_mins(len(records) * 2.5)} for {len(records)} references")
@@ -1233,6 +1242,7 @@ def run_cancel(folder: str):
 def start_watcher():
     """Keep any running batch moving, even if the page is closed."""
     threading.Thread(target=batch_run.watch_forever, daemon=True).start()
+    threading.Thread(target=alerts.watch_forever, daemon=True).start()        # saved searches: runs what is due, adds approved papers, reads new ones within the monthly limit
 
 
 def _synonyms(folder):

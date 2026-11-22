@@ -9,7 +9,7 @@ import threading
 
 import numpy as np
 
-from pubbank import embeddings
+from pubbank import embeddings, pgvec
 
 RRF_K = 60
 # How much each kind of search counts in the merge. Chosen on the 28 draft questions in docs/gold_questions_EXD.csv (scripts/eval_retrieval.py):
@@ -103,10 +103,17 @@ def _vectors(conn, org_id):
 
 
 def vector_search(conn, org_id, query, allowed=None, k=POOL):
+    q = embeddings.embed([query], query=True)[0]
+    if pgvec.ready(conn, org_id):                    # database-side search (pgvector): nothing is loaded into this program's memory
+        try:
+            return pgvec.nearest(conn, org_id, q, allowed, k)
+        except Exception as e:                       # noqa: BLE001 - never lose an answer over this: use the in-memory search for the next minute
+            conn.rollback()
+            pgvec.mark_failed()
+            print("pgvector search failed, using the in-memory search:", str(e).splitlines()[0] if str(e) else type(e).__name__)
     ids, mat = _vectors(conn, org_id)
     if not len(ids):
         return []
-    q = embeddings.embed([query], query=True)[0]
     sims = mat @ q
     if allowed is not None:
         sims = np.where(np.isin(ids, allowed), sims, -1.0)

@@ -4,7 +4,7 @@ Resumable: passages are stored first; vectors are added in batches, so an interr
 """
 import time
 
-from pubbank import embeddings
+from pubbank import embeddings, pgvec
 from pubbank.chunking import chunk_paper
 from pubbank.db import connect
 
@@ -73,6 +73,7 @@ def embed_pending(conn, org_id, batch=32, on_progress=None, stop=lambda: False, 
     todo = conn.execute("SELECT count(*) FROM chunks WHERE org_id = %s AND embedding IS NULL AND id %% %s = %s", (org_id, nparts, part)).fetchone()[0]
     done = 0
     t0 = time.time()
+    two = pgvec.available(conn)                    # with pgvector the vector is also written to the database's own vector column
     while not stop():
         rows = conn.execute(
             """SELECT c.id, p.title, p.extracted_title, c.heading, c.text FROM chunks c JOIN papers p ON p.id = c.paper_id
@@ -81,7 +82,11 @@ def embed_pending(conn, org_id, batch=32, on_progress=None, stop=lambda: False, 
             break
         vecs = embeddings.embed([embed_text(t or et, h, x) for _id, t, et, h, x in rows])
         for (cid, *_), v in zip(rows, vecs):
-            conn.execute("UPDATE chunks SET embedding = %s, model = %s WHERE id = %s", (v.tolist(), embeddings.MODEL_NAME, cid))
+            if two:
+                conn.execute("UPDATE chunks SET embedding = %s, embedding_v = %s::halfvec, model = %s WHERE id = %s",
+                             (v.tolist(), pgvec.literal(v), embeddings.MODEL_NAME, cid))
+            else:
+                conn.execute("UPDATE chunks SET embedding = %s, model = %s WHERE id = %s", (v.tolist(), embeddings.MODEL_NAME, cid))
         conn.commit()
         done += len(rows)
         if on_progress:
@@ -104,6 +109,13 @@ def build(org_id, rebuild=False, on_progress=None, stop=lambda: False):
         if on_progress and ids:
             on_progress("Preparing papers for search", 0, len(ids))
         embed_pending(conn, org_id, on_progress=per_paper, stop=stop)
+        try:                                       # database-side search: copy any older vectors over and index a large library (never fails the build)
+            if pgvec.available(conn):
+                pgvec.backfill(conn, org_id)
+                pgvec.ensure_index(org_id)
+        except Exception as e:                     # noqa: BLE001
+            conn.rollback()
+            print("pgvector step skipped:", str(e).splitlines()[0] if str(e) else type(e).__name__)
         return status(conn, org_id)
     finally:
         conn.close()

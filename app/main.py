@@ -24,7 +24,7 @@ from starlette.concurrency import run_in_threadpool  # noqa: E402
 
 from app import access, auth_routes, signup_routes, terms_routes  # noqa: E402
 from app.colors import guide_colors, logo_colors, pull_colors  # noqa: E402
-from pubbank import adminlog, allowlist, apikey, ask as asker, auth, bundle, erase, feedback, mailer, migrations, quotes, registry, bank, batch_run, index as search_index, orgs, overlay_edit, pdfs, review, samples, schema_ai, schema_edit, search, sources, terms, topic  # noqa: E402
+from pubbank import adminlog, allowlist, apikey, ask as asker, auth, bundle, erase, feedback, mailer, migrations, quotes, registry, bank, batch_run, index as search_index, orgs, overlay_edit, pdfs, pgvec, review, samples, schema_ai, schema_edit, search, sources, terms, topic  # noqa: E402
 from pubbank.db import connect  # noqa: E402
 
 LINK_KEY = re.compile(r"^(/(?:invite|signin)/)[^/?\s]+")
@@ -185,6 +185,20 @@ def run_migrations():
         applied = migrations.run(conn)
     if applied:
         print("Applied database migrations:", ", ".join(applied))
+    with connect() as conn:                        # pgvector (database-side search): set up when the database offers it; harmless where it does not
+        if pgvec.ensure_schema(conn):
+            threading.Thread(target=_pgvector_catch_up, daemon=True).start()
+
+
+def _pgvector_catch_up():
+    """Copy older vectors into the database's vector column and index large libraries, in the background (searches keep using the in-memory path until done)."""
+    try:
+        with connect() as conn:
+            for (oid,) in conn.execute("SELECT DISTINCT org_id FROM chunks WHERE embedding IS NOT NULL").fetchall():
+                pgvec.backfill(conn, oid)
+                print("pgvector:", pgvec.ensure_index(oid), f"(organization {oid})")
+    except Exception as e:                         # noqa: BLE001
+        print("pgvector catch-up stopped:", str(e).splitlines()[0] if str(e) else type(e).__name__)
 
 
 def _mins(seconds):

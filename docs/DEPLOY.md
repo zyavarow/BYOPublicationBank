@@ -78,6 +78,7 @@ the search model and all passage vectors (about 150 MB for the program, 135 MB f
 - **Web service:** 0.5 GB of memory is enough for the demo but leaves little room; 1 GB is comfortable. Two CPUs is plenty (a question needs about one second of computing for the search step).
 - **Database service:** 0.5 GB of memory is enough. The database is about 150 MB, so give its volume at least 1 GB (loading the backup temporarily needs extra room for building indexes).
 - A much larger library grows this roughly in proportion to the number of passages (about 1.5 MB per 1,000 passages for the vectors).
+- **Libraries above a few thousand papers: use a Postgres that includes pgvector** (version 0.7 or newer; Railway offers a pgvector Postgres template). The app then searches by meaning inside the database, so the web service does not need to hold the vectors (about 0.5 GB for 10,000 papers) and does not reload them after a restart. It sets this up by itself at start-up; `scripts/pgvector_setup.py` shows the state. Without pgvector everything still works, using the in-memory search described above. See `docs/PGVECTOR_PLAN.md`.
 
 ## Things to know
 

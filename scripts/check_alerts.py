@@ -18,11 +18,10 @@ from dotenv import load_dotenv  # noqa: E402
 
 load_dotenv(ROOT / ".env")
 
-import docling_parse.pdf_parsers  # noqa: E402,F401  (must come before the first psycopg import: see CLAUDE.md)
 from zoneinfo import ZoneInfo  # noqa: E402
 
 from app import access  # noqa: E402
-from pubbank import alerts, auth, mailer, ncbi, sources  # noqa: E402
+from pubbank import alerts, auth, digest, mailer, ncbi, sources  # noqa: E402
 from pubbank.db import connect  # noqa: E402
 
 bad = 0
@@ -115,7 +114,7 @@ def part2():
         sources.fetch_pubmed = lambda ids, on_progress=None: {i: pm_recs[i] for i in ids}
         alerts.folder_of = lambda c, o: "zz-alerts-check"
         mailer.configured = lambda: True
-        mailer.send = lambda to, subject, text: sent.append((to, subject, text))
+        mailer.send = lambda to, subject, text, html=None, sender_name=None: sent.append((to, subject, text, html))
         sources.prepare_search = lambda jid, org: (True, "")
         sources.fetch_pmc_sections = lambda pmcid: None
         sources.fetch_epmc_sections = lambda eid: None
@@ -183,12 +182,69 @@ def part2():
         check("the paper already in the library and the editorial are not queued", "pmid:100" not in keys and "pmid:102" not in keys)
         check("full-text hint, preprint hint", keys["pmid:101"][2] == "pmc" and keys["doi:10.1101/2026.1"][2] == "preprint")
         check("a near-identical title is flagged", keys["pmid:103"][3] and not keys["pmid:101"][3])
-        check("the recipient was emailed once, with a link and no auto-add", len(sent) == 1 and "example.test/org/zz-alerts-check/alerts/review" in sent[0][2] and "3 new papers" in sent[0][1])
+        check("a search does not email by itself: everything waits for the daily digest", len(sent) == 0)
+        digest.send_digest(oid)
+        check("the digest emails the recipient once, with a link to the review page", len(sent) == 1 and sent[0][0] == "zz-alerts@example.org"
+              and "example.test/org/zz-alerts-check/alerts/review" in sent[0][2] and "3 new papers" in sent[0][1])
+        check("the digest has a styled version with each title linked to its PubMed page, and preprints labelled", bool(sent[0][3])
+              and "https://pubmed.ncbi.nlm.nih.gov/101/" in sent[0][3] and "Preprint" in sent[0][3])
+        digest.send_digest(oid)
+        check("a digest with nothing new sends nothing", len(sent) == 1)
         s = alerts.get_search(conn, sid)
         check("the schedule moved forward and the status was recorded", s["next_due_at"] > datetime.now(timezone.utc) and "3 new papers" in s["last_status"])
 
         alerts.run_search(sid)
         check("running again queues nothing twice and sends no second email", conn.execute("SELECT count(*) FROM search_hits WHERE org_id = %s", (oid,)).fetchone()[0] == 3 and len(sent) == 1)
+
+        # two searches, one person: one email
+        all_ids = pubmed["ids"]
+        pm_recs["105"] = rec("105", "First search finds an enzyme replacement trial in adults")
+        pm_recs["104"] = rec("104", "Second search finds a vasculitis treatment study in children")
+        pubmed["ids"] = ["105"]
+        alerts.run_search(sid)
+        sid2, _e = alerts.save_search(conn, oid, "zz-alerts-check", None, None, {**form, "name": "Second search", "include_preprints": False})
+        pubmed["ids"] = ["104"]
+        alerts.run_search(sid2)
+        digest.send_digest(oid)
+        check("papers from two searches arrive in ONE email for the person who receives both", len(sent) == 2 and "Second search" in sent[1][2]
+              and "Test search" in sent[1][2] and "2 new papers" in sent[1][1])
+
+        # reminder about papers waiting more than a week (only when the search asks for it)
+        conn.execute("UPDATE search_hits SET found_at = now() - interval '8 days' WHERE org_id = %s AND hit_key = 'pmid:101'", (oid,))
+        conn.commit()
+        digest.send_digest(oid)
+        check("no reminder unless the search asks for one", len(sent) == 2)
+        conn.execute("UPDATE saved_searches SET remind_unreviewed = true WHERE id = %s", (sid,))
+        conn.commit()
+        digest.send_digest(oid)
+        check("a reminder is sent about papers waiting more than a week", len(sent) == 3 and "Still waiting" in sent[2][2] and "still waiting" in sent[2][1])
+        digest.send_digest(oid)
+        check("the reminder is not repeated within the week", len(sent) == 3)
+
+        # a quiet check is mentioned when the search asks for it
+        conn.execute("UPDATE saved_searches SET email_if_empty = true WHERE id = %s", (sid2,))
+        conn.commit()
+        pubmed["ids"] = []
+        alerts.run_search(sid2)
+        digest.send_digest(oid)
+        check("a check that found nothing is mentioned when the search asks for it", len(sent) == 4 and "nothing new" in sent[3][2].lower() and "Second search" in sent[3][2])
+        digest.send_digest(oid)
+        check("...and only once", len(sent) == 4)
+        pubmed["ids"] = all_ids
+
+        ok, _m = digest.send_test(conn, oid, "zz-alerts-check", "zz-alerts@example.org")
+        check("the test email goes to the administrator, is marked as a test, and changes nothing", ok and len(sent) == 5 and sent[4][1].startswith("[Test]")
+              and conn.execute("SELECT count(*) FROM search_hits WHERE org_id = %s AND status = 'pending' AND notified_at IS NULL", (oid,)).fetchone()[0] == 0)
+
+        conn.execute("UPDATE alert_settings SET next_digest_at = NULL WHERE org_id = %s", (oid,))
+        conn.commit()
+        first = digest.due_orgs(conn)
+        conn.execute("UPDATE alert_settings SET next_digest_at = now() - interval '1 minute' WHERE org_id = %s", (oid,))
+        conn.commit()
+        second, third = digest.due_orgs(conn), digest.due_orgs(conn)
+        nxt = conn.execute("SELECT next_digest_at FROM alert_settings WHERE org_id = %s", (oid,)).fetchone()[0]
+        check("the digest is scheduled, claimed exactly once when due, then moved to the next day", oid not in first and oid in second and oid not in third
+              and nxt > datetime.now(timezone.utc))
 
         ids = {k: h for k, h in zip(keys, [conn.execute("SELECT id FROM search_hits WHERE org_id = %s AND hit_key = %s", (oid, k)).fetchone()[0] for k in keys])}
         check("rejecting works once", alerts.decide(conn, oid, [ids["pmid:103"]], "reject", uid) == 1 and alerts.decide(conn, oid, [ids["pmid:103"]], "approve", uid) == 0)

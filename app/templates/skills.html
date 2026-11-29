@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% from "_orgbar.html" import orgbar with context %}
+{% block title %}Writing skills · {{ org.name }} · BYO Publication Bank{% endblock %}
+{% block topbar %}{{ orgbar(org, 'drafts', 'Writing skills') }}{% endblock %}
+{% block body %}
+<div class="eyebrow link step-eyebrow">Drafts</div>
+<div class="titlerow"><h1>Writing skills</h1><a class="mono lnk" href="/org/{{ org.folder }}/drafts">Go to Drafts →</a></div>
+<p class="lede">A skill teaches the AI how your organization writes: voice, structure, length, sign-off, and a few examples. Build it in Claude the way you normally make a skill, then upload its <code>SKILL.md</code> file here (a <code>.md</code> or <code>.txt</code> file, or the skill's <code>.zip</code>, also works). Each kind of writing can have its own skill; without one, drafts use built-in instructions.</p>
+{% if msg %}<div class="flash" role="status">{{ msg }}</div>{% endif %}
+{% if err %}<div class="flash err" role="alert">{{ err }}</div>{% endif %}
+
+<section class="sec">
+  <h2>Skills</h2>
+  <div class="tablewrap"><table class="banktable">
+    {% for kind, purpose, label in slots %}{% set s = by_slot.get((kind, purpose)) %}
+    <tr>
+      <td class="t"><strong>{{ label }}</strong>
+        {% if s %}<div class="n">Skill: {{ s.name }} · updated {{ s.updated.strftime('%b %d, %Y') }}{% if s.by %} by {{ s.by }}{% endif %} · {{ '{:,}'.format(s.content|length) }} characters</div>
+          <details><summary class="n">Show the instructions</summary><pre class="plain" style="white-space:pre-wrap;max-height:22rem;overflow:auto">{{ s.content }}</pre></details>
+        {% else %}<div class="n">No skill yet: drafts use the built-in instructions.</div>{% endif %}</td>
+      <td class="ra">
+        <form method="post" action="/org/{{ org.folder }}/skills/upload" enctype="multipart/form-data" class="inline">
+          <input type="hidden" name="slot" value="{{ kind }}:{{ purpose }}">
+          <label class="btn line small upload">{{ 'Replace' if s else 'Upload skill' }}<input type="file" name="file" accept=".md,.txt,.zip,text/markdown,text/plain,application/zip" onchange="this.form.submit()"></label>
+        </form>
+        {% if s %}<form method="post" action="/org/{{ org.folder }}/skills/{{ s.id }}/delete" class="inline" onsubmit="return confirm('Remove this skill? Drafts will use the built-in instructions.')"><button class="linkbtn danger" type="submit">Remove</button></form>{% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+  </table></div>
+  {% if orphans %}<p class="secnote">Skills for outreach purposes that were removed from the list: {% for s in orphans %}{{ s.name }}{% if not loop.last %}, {% endif %}{% endfor %}. They are not used.
+    {% for s in orphans %}<form method="post" action="/org/{{ org.folder }}/skills/{{ s.id }}/delete" class="inline"><button class="linkbtn danger" type="submit">Remove {{ s.name }}</button></form>{% endfor %}</p>{% endif %}
+  <p class="secnote">Up to {{ '{:,}'.format(max_chars) }} characters per skill. The AI always follows a few fixed rules, whatever a skill says: it uses only the paper's information (no invented findings, names or addresses), gives no medical advice, and flags preprints and abstract-only papers.</p>
+</section>
+
+<section class="sec last">
+  <h2>Author outreach purposes</h2>
+  <p class="plain">The choices people see when writing to an author. One per line. Each purpose can have its own skill above.</p>
+  <form method="post" action="/org/{{ org.folder }}/skills/purposes" class="stack">
+    <textarea name="purposes" rows="6">{% for p in purposes %}{{ p.label }}
+{% endfor %}</textarea>
+    <div><button class="btn small" type="submit">Save purposes</button></div>
+  </form>
+</section>
+{% endblock %}

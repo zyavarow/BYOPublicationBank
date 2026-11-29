@@ -25,12 +25,12 @@
   <div class="tablewrap"><table class="banktable" id="searchTable">
     {% for s in searches %}
     <tr data-id="{{ s.id }}" data-name="{{ s.name }}" data-query="{{ s.query }}" data-frequency="{{ s.frequency }}" data-hour="{{ s.run_hour }}"
-        data-start="{{ s.start_date.isoformat() }}" data-pre="{{ 'yes' if s.include_preprints }}" data-empty="{{ 'yes' if s.email_if_empty }}" data-recips="{{ s.recipients|join(',') }}">
+        data-start="{{ s.start_date.isoformat() }}" data-pre="{{ 'yes' if s.include_preprints }}" data-empty="{{ 'yes' if s.email_if_empty }}" data-remind="{{ 'yes' if s.remind_unreviewed }}" data-recips="{{ s.recipients|join(',') }}">
       <td class="t"><strong>{{ s.name }}</strong>{% if not s.active %} <span class="tag">Paused</span>{% endif %}
         <div class="n">{{ s.query[:140] }}{{ '…' if s.query|length > 140 }}</div>
         <div class="n">{{ freqs[s.frequency] }} at {{ '%d:00 %s'|format((s.run_hour % 12) or 12, 'a.m.' if s.run_hour < 12 else 'p.m.') }}{% if s.include_preprints %} · includes preprints{% endif %}{% if s.due_label %} · next check {{ s.due_label }}{% endif %}</div></td>
       <td class="j">{% if s.last_run_at %}Last checked {{ s.last_label }}<div class="n">{{ s.last_status }}</div>{% else %}Not checked yet{% endif %}
-        {% if s.last_mail_error %}<div class="n warn-text">Email problem: {{ s.last_mail_error }}</div>{% endif %}</td>
+</td>
       <td class="ra">
         <button type="button" class="linkbtn editBtn">Edit</button>
         <form method="post" action="/org/{{ org.folder }}/alerts/{{ s.id }}/run" class="inline"><button class="linkbtn" type="submit">Run now</button></form>
@@ -53,7 +53,7 @@
     <div class="web-row end">
       <div class="g1"><label class="lab" for="f_frequency">How often</label>
         <select id="f_frequency" name="frequency">{% for k, label in freqs.items() %}<option value="{{ k }}"{{ ' selected' if k == 'weekly' }}>{{ label }}</option>{% endfor %}</select></div>
-      <div class="g1"><label class="lab" for="f_hour">Time of day ({{ st.timezone }})</label>
+      <div class="g1"><label class="lab" for="f_hour">Time the search runs ({{ st.timezone }})</label>
         <select id="f_hour" name="run_hour">{% for h in range(24) %}<option value="{{ h }}"{{ ' selected' if h == 8 }}>{{ '%d:00 %s'|format((h % 12) or 12, 'a.m.' if h < 12 else 'p.m.') }}</option>{% endfor %}</select></div>
       <div class="g1"><label class="lab" for="f_start">Look for papers added since</label><input type="date" id="f_start" name="start_date" value="{{ default_start }}" required></div>
     </div>
@@ -64,7 +64,9 @@
       {% for p in people %}<label class="check"><input type="checkbox" class="f_recip" name="recipients" value="{{ p.id }}"> {{ p.name }} <span class="n">({{ p.email }}{{ ', can review' if p.role == 'member' }})</span></label>{% endfor %}
       <div class="hint">Administrators and members who are allowed to review papers (set that on the People page). If you choose no one, the alerts come to you.</div>
     </div>
-    <label class="check"><input type="checkbox" id="f_empty" name="email_if_empty" value="yes"> Also email me when a check finds nothing new, to confirm it ran</label>
+    <label class="check"><input type="checkbox" id="f_remind" name="remind_unreviewed" value="yes"> Remind people about papers that have waited more than a week without review (at most once a week, in the digest)</label>
+    <label class="check"><input type="checkbox" id="f_empty" name="email_if_empty" value="yes"> Mention in the digest when a check finds nothing new, to confirm it ran</label>
+    <div class="hint">New papers from all searches go out together in one email a day, at the digest time set below, so people are not sent one email per search.</div>
     <div class="web-row">
       <button type="button" class="btn small line" id="previewBtn">Check how many papers this finds</button>
       <button type="submit" class="btn small" id="saveBtn">Save search</button>
@@ -72,6 +74,21 @@
     </div>
     <div class="hint" id="previewOut" role="status"></div>
   </form>
+</section>
+
+<section class="sec">
+  <h2>Email digest</h2>
+  <p class="plain">Once a day, everyone chosen for a search gets one email listing the new papers from their searches, each title linking to its PubMed or preprint page, with a button to review them. No email is sent on days with nothing new.</p>
+  <form method="post" action="/org/{{ org.folder }}/alerts/digest" class="web-row end">
+    <div class="g1"><label class="lab" for="d_hour">Send the digest at ({{ st.timezone }})</label>
+      <select id="d_hour" name="digest_hour">{% for h in range(24) %}<option value="{{ h }}"{{ ' selected' if h == st.digest_hour }}>{{ '%d:00 %s'|format((h % 12) or 12, 'a.m.' if h < 12 else 'p.m.') }}</option>{% endfor %}</select></div>
+    <button class="btn small" type="submit">Save</button>
+  </form>
+  <form method="post" action="/org/{{ org.folder }}/alerts/test-email" class="web-row center mt-s">
+    <button class="btn small line" type="submit"{% if not mail_ok %} disabled{% endif %}>Send me a test email</button>
+    <span class="hint">A sample digest goes to your own address ({{ request.state.user.email }}). Nothing else changes.</span>
+  </form>
+  {% if st.last_digest_at %}<div class="hint">Last digest {{ digest_last }}: {{ st.last_digest_status }}</div>{% elif st.last_digest_status %}<div class="hint warn-text">{{ st.last_digest_status }}</div>{% endif %}
 </section>
 
 <section class="sec">
@@ -115,7 +132,8 @@
     {% for r in recent %}
     <tr><td class="t">{{ r.title }}</td>
       <td class="j">{% if r.preprint %}<span class="tag">Preprint</span> {% endif %}{% if r.level == 'full_text' %}Full text{% elif r.level == 'abstract_only' %}<span class="tag warn">Abstract only</span> the free full text was not available{% else %}{{ r.level or 'processing' }}{% endif %}</td>
-      <td class="j">{{ r.when.strftime('%b %d') }}</td></tr>
+      <td class="j">{{ r.when.strftime('%b %d') }}</td>
+      <td class="ra">{% if r.paper_id %}<a class="lnk" href="/org/{{ org.folder }}/drafts?paper={{ r.paper_id }}&kind=outreach">Write to the author</a>{% endif %}</td></tr>
     {% endfor %}
   </table></div>
   <p class="secnote">Papers marked abstract only are searchable and cited as such. If you want the full text, upload the PDF on the Setup page.</p>
@@ -134,7 +152,7 @@
   for (const b of document.querySelectorAll(".editBtn")) b.addEventListener("click", () => {
     const d = b.closest("tr").dataset;
     $("f_id").value = d.id; $("f_name").value = d.name; $("f_query").value = d.query; $("f_frequency").value = d.frequency; $("f_hour").value = d.hour;
-    $("f_start").value = d.start; $("f_pre").checked = d.pre === "yes"; $("f_empty").checked = d.empty === "yes";
+    $("f_start").value = d.start; $("f_pre").checked = d.pre === "yes"; $("f_empty").checked = d.empty === "yes"; $("f_remind").checked = d.remind === "yes";
     const ids = (d.recips || "").split(",");
     for (const c of document.querySelectorAll(".f_recip")) c.checked = ids.includes(c.value);
     $("formTitle").textContent = "Edit search"; $("cancelEdit").hidden = false; $("formSec").scrollIntoView({ behavior: "smooth" });

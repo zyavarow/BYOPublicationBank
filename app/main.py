@@ -22,7 +22,7 @@ from fastapi.templating import Jinja2Templates  # noqa: E402
 
 from starlette.concurrency import run_in_threadpool  # noqa: E402
 
-from app import access, alerts_routes, auth_routes, signup_routes, terms_routes  # noqa: E402
+from app import access, alerts_routes, auth_routes, drafting_routes, signup_routes, terms_routes  # noqa: E402
 from app.colors import guide_colors, logo_colors, pull_colors  # noqa: E402
 from pubbank import adminlog, alerts, allowlist, ncbi, apikey, ask as asker, auth, bundle, erase, feedback, mailer, migrations, quotes, registry, bank, batch_run, index as search_index, orgs, overlay_edit, pdfs, pgvec, review, samples, schema_ai, schema_edit, search, sources, terms, topic  # noqa: E402
 from pubbank.db import connect  # noqa: E402
@@ -435,6 +435,7 @@ def _org_id(conn, org):
 
 
 alerts_routes.register(app, _page, _org_or_404, _org_id)
+drafting_routes.register(app, _page, _org_or_404, _org_id)
 
 
 @app.get("/org/{folder}/step/2", response_class=HTMLResponse)

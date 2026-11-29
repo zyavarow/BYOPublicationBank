@@ -84,7 +84,10 @@ def cost(model, tin, tout):
 
 def spent_today(conn, org_id):
     ensure_table(conn)
-    return float(conn.execute("SELECT coalesce(sum(cost_usd), 0) FROM ask_log WHERE org_id = %s AND created_at >= date_trunc('day', now())", (org_id,)).fetchone()[0])
+    asked = float(conn.execute("SELECT coalesce(sum(cost_usd), 0) FROM ask_log WHERE org_id = %s AND created_at >= date_trunc('day', now())", (org_id,)).fetchone()[0])
+    drafted = conn.execute("""SELECT coalesce(sum(cost_usd), 0) FROM draft_usage WHERE org_id = %s AND created_at >= date_trunc('day', now())""", (org_id,)).fetchone()[0] \
+        if conn.execute("SELECT 1 FROM information_schema.tables WHERE table_name = 'draft_usage'").fetchone() else 0
+    return asked + float(drafted)                  # drafting (outreach, newsletters, social posts) shares the daily limit with questions
 
 
 def estimate(depth):

@@ -1,4 +1,4 @@
-"""Sending email: sign-in links and password-reset links.
+"""Sending email: sign-in links, password-reset links, and the new-papers digest.
 
 Two ways, chosen by the host's environment variables (never in the code, so each installation uses its own account):
 
@@ -55,8 +55,11 @@ def base_url(request):
     return (os.environ.get("PUBBANK_BASE_URL") or str(request.base_url)).rstrip("/")
 
 
-def _send_resend(to, subject, text):
-    body = json.dumps({"from": formataddr((_from_name(), _from_address())), "to": [to], "subject": subject, "text": text}).encode("utf-8")
+def _send_resend(to, subject, text, html=None):
+    payload = {"from": formataddr((_from_name(), _from_address())), "to": [to], "subject": subject, "text": text}
+    if html:
+        payload["html"] = html
+    body = json.dumps(payload).encode("utf-8")
     req = urllib.request.Request(
         os.environ.get("PUBBANK_RESEND_URL") or RESEND_URL,          # the override exists only so tests can point at a local stand-in
         data=body, method="POST",
@@ -72,7 +75,7 @@ def _send_resend(to, subject, text):
         raise RuntimeError(f"Resend refused the message (HTTP {e.code}): {detail or 'no details given'}") from None
 
 
-def _send_smtp(to, subject, text):
+def _send_smtp(to, subject, text, html=None):
     host = os.environ["PUBBANK_SMTP_HOST"]
     port = int(os.environ.get("PUBBANK_SMTP_PORT") or 587)
     user = os.environ.get("PUBBANK_SMTP_USER", "")
@@ -82,6 +85,8 @@ def _send_smtp(to, subject, text):
     msg["To"] = to
     msg["Subject"] = subject
     msg.set_content(text)
+    if html:
+        msg.add_alternative(html, subtype="html")      # mail programs show the styled version and fall back to the text
     ctx = ssl.create_default_context()
     server = smtplib.SMTP_SSL(host, port, timeout=20, context=ctx) if port == 465 else smtplib.SMTP(host, port, timeout=20)
     with server:
@@ -92,16 +97,16 @@ def _send_smtp(to, subject, text):
         server.send_message(msg)
 
 
-def send(to, subject, text, sender_name=None):
-    """Send one plain-text email. Raises on failure (callers log it and show nothing that reveals whether an address has an account)."""
+def send(to, subject, text, sender_name=None, html=None):
+    """Send one email: plain text, plus an optional styled (HTML) version. Raises on failure (callers log it and show nothing that reveals whether an address has an account)."""
     if os.environ.get("PUBBANK_ENV", "").strip().lower() == "test":       # the Test site never emails real users
         allowed = {a.strip().lower() for a in os.environ.get("PUBBANK_TEST_EMAIL_ALLOW", "").replace(";", ",").split(",") if a.strip()}
         if to.strip().lower() not in allowed:
             raise RuntimeError("Test environment: that address is not in PUBBANK_TEST_EMAIL_ALLOW, so nothing was sent.")
     which = provider()
     if which == "resend":
-        _send_resend(to, subject, text)
+        _send_resend(to, subject, text, html)
     elif which == "smtp":
-        _send_smtp(to, subject, text)
+        _send_smtp(to, subject, text, html)
     else:
         raise RuntimeError("Email is not configured on this installation.")

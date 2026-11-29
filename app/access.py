@@ -11,7 +11,7 @@ import re
 PUBLIC_PATHS = {"/login", "/login/link", "/logout", "/first-run", "/forgot", "/recover", "/healthz", "/start", "/start/request"}
 ORG = re.compile(r"^/org/([^/]+)(/.*)?$")
 MEMBER_PART = re.compile(r"^/(workspace(/.*)?|logo|bank/jobs/[^/]+)$")      # bank/jobs/<id>: progress of a question; the route refuses other kinds of job for members
-REVIEW_PART = re.compile(r"^/alerts/review(/.*)?$")      # the page where new papers are approved: administrators, and members allowed to review
+REVIEW_PART = re.compile(r"^/(alerts/review|drafts)(/.*)?$")      # approving new papers, and drafting: administrators, and members allowed to review
 ANY_PATHS = {"/", "/account", "/account/password", "/terms", "/terms/accept"}
 ADMIN_ANY_PATHS = {"/logo-colors", "/guide-colors", "/pull-colors"}
 

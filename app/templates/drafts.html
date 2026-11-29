@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% from "_orgbar.html" import orgbar with context %}
+{% block title %}Drafts · {{ org.name }} · BYO Publication Bank{% endblock %}
+{% block topbar %}{{ orgbar(org, 'drafts', 'Drafts') }}{% endblock %}
+{% block body %}
+<div id="draftRoot" data-folder="{{ org.folder }}" data-paper="{{ start_paper }}" data-kind="{{ start_kind }}">
+<div class="eyebrow link step-eyebrow">Drafts</div>
+<div class="titlerow"><h1>Draft emails, newsletters and posts</h1>
+  {% if can_admin(request.state.user, org.folder) %}<a class="mono lnk" href="/org/{{ org.folder }}/skills">Writing skills →</a>{% endif %}</div>
+<p class="lede">The AI writes a first draft in your organization's voice, from the papers in your library. Nothing is sent or posted from here: copy the text and send it yourself. Each draft or revision costs about 1 to 3 cents and counts toward the daily limit of ${{ '%.2f'|format(cap) }}, shared with questions.</p>
+{% if not has_key %}<div class="flash err" role="alert">No Anthropic API key is set for this organization, so drafts cannot be written yet. An administrator can add one in Setup.</div>{% endif %}
+<div class="flash err" id="dErr" hidden role="alert"></div>
+
+<div class="web-row" role="tablist" style="margin:1rem 0">
+  <button type="button" class="btn small line dtab" data-k="outreach" role="tab">Author outreach</button>
+  <button type="button" class="btn small line dtab" data-k="newsletter" role="tab">Newsletter</button>
+  <button type="button" class="btn small line dtab" data-k="social" role="tab">Social posts</button>
+</div>
+
+<section class="sec dpanel" id="p-outreach" hidden>
+  <h2>Write to a paper's author</h2>
+  <div class="paperpick" data-prefix="o">
+    <label class="lab" for="o-q">Find the paper (title words or PubMed ID)</label>
+    <input type="text" id="o-q" autocomplete="off">
+    <ul class="plain pick-list" id="o-list"></ul>
+    <div class="hint" id="o-chosen"></div>
+  </div>
+  <div id="o-prep" hidden>
+    <div class="linkready" id="o-free" role="status"></div>
+    <div class="mt-s"><div class="lab">Who to write to</div>
+      <div id="o-contacts"></div>
+      <div class="hint" id="o-cnote"></div>
+      <div class="web-row end">
+        <div class="g2"><label class="lab" for="o-name">Name</label><input type="text" id="o-name" maxlength="120"></div>
+        <div class="g2"><label class="lab" for="o-email">Email</label><input type="email" id="o-email" maxlength="200"></div>
+      </div></div>
+    <div class="web-row end mt-s">
+      <div class="g2"><label class="lab" for="o-purpose">Purpose</label>
+        <select id="o-purpose">{% for p in purposes %}<option value="{{ p.key }}">{{ p.label }}{{ ' (your skill)' if skills.get(('outreach', p.key)) }}</option>{% endfor %}</select></div>
+    </div>
+    <label class="lab mt-s" for="o-notes">Anything to mention (optional)</label>
+    <textarea id="o-notes" rows="2" maxlength="1500"></textarea>
+    <div class="actions"><span></span><button type="button" class="btn small" id="o-go">Write the email</button></div>
+  </div>
+</section>
+
+<section class="sec dpanel" id="p-newsletter" hidden>
+  <h2>Newsletter about new papers</h2>
+  <p class="plain">Uses the papers added to the library in the period you choose (up to 30, newest first){{ ', written with your newsletter skill' if skills.get(('newsletter', '')) }}.</p>
+  <div class="web-row end">
+    <div class="g1"><label class="lab" for="n-from">Added from</label><input type="date" id="n-from" value="{{ d_from }}"></div>
+    <div class="g1"><label class="lab" for="n-to">to</label><input type="date" id="n-to" value="{{ d_to }}"></div>
+  </div>
+  <label class="lab mt-s" for="n-notes">Anything to include (optional)</label>
+  <textarea id="n-notes" rows="2" maxlength="1500" placeholder=""></textarea>
+  <div class="actions"><span></span><button type="button" class="btn small" id="n-go">Write the newsletter</button></div>
+</section>
+
+<section class="sec dpanel" id="p-social" hidden>
+  <h2>Social posts</h2>
+  <div class="choices">
+    <label class="check"><input type="radio" name="s-src" value="paper" checked> About one paper</label>
+    <label class="check"><input type="radio" name="s-src" value="period"> About papers added in a period</label>
+  </div>
+  <div class="paperpick" data-prefix="s" id="s-paperbox">
+    <label class="lab" for="s-q">Find the paper (title words or PubMed ID)</label>
+    <input type="text" id="s-q" autocomplete="off">
+    <ul class="plain pick-list" id="s-list"></ul>
+    <div class="hint" id="s-chosen"></div>
+  </div>
+  <div class="web-row end" id="s-periodbox" hidden>
+    <div class="g1"><label class="lab" for="s-from">Added from</label><input type="date" id="s-from" value="{{ d_from }}"></div>
+    <div class="g1"><label class="lab" for="s-to">to</label><input type="date" id="s-to" value="{{ d_to }}"></div>
+  </div>
+  <div class="lab mt-s">Platforms</div>
+  <div class="choices">{% for k, (name, limit, note) in platforms.items() %}<label class="check"><input type="checkbox" class="s-plat" value="{{ k }}"{{ ' checked' if k in ('linkedin', 'bluesky') }}> {{ name }}</label>{% endfor %}</div>
+  <label class="lab mt-s" for="s-notes">Anything to include (optional)</label>
+  <textarea id="s-notes" rows="2" maxlength="1500"></textarea>
+  <div class="actions"><span></span><button type="button" class="btn small" id="s-go">Write the posts</button></div>
+</section>
+
+<section class="sec" id="result" hidden aria-live="polite">
+  <div class="titlerow"><h2 id="r-title">Draft</h2><span class="hint" id="r-meta"></span></div>
+  <div id="r-body"></div>
+  <div class="hint warn-text" id="r-notes"></div>
+  <div id="r-revs" class="hint"></div>
+  <label class="lab mt-s" for="r-ask">What should change?</label>
+  <div class="web-row end">
+    <div class="grow"><input type="text" id="r-ask" maxlength="1500" placeholder=""></div>
+    <button type="button" class="btn small line" id="r-go">Revise</button>
+  </div>
+  <div class="hint">For example: shorter, more formal, mention our patient registry, lead with the treatment finding.</div>
+</section>
+
+<div class="hint" id="working" hidden role="status">Writing… this usually takes 10 to 30 seconds.</div>
+
+<section class="sec last">
+  <h2>Recent drafts</h2>
+  {% if not recent %}<p class="plain">No drafts yet.</p>{% else %}
+  <div class="tablewrap"><table class="banktable">
+    {% for d in recent %}
+    <tr><td class="t"><button type="button" class="linkbtn openDraft" data-id="{{ d.id }}">{{ d.label }}</button><div class="n">{{ d.kind_label }}{% if d.purpose %} · {{ d.purpose }}{% endif %}{% if d.about %} · {{ d.about }}{% endif %}</div></td>
+      <td class="j">{{ d.when.strftime('%b %d') }}{% if d.by %} · {{ d.by }}{% endif %}</td></tr>
+    {% endfor %}
+  </table></div>{% endif %}
+</section>
+</div>
+<style>
+.pick-list{list-style:none;padding:0;margin:.5rem 0 0}
+.choices{display:flex;flex-wrap:wrap;gap:.35rem 1.5rem;margin:.5rem 0}
+.choices label.check{display:inline-flex;align-items:center;gap:.45rem;width:auto;margin:0}
+.pick-list li{margin:.35rem 0;text-align:left}
+.pick-list .linkbtn{text-align:left;font-size:.95rem;line-height:1.35}
+</style>
+<script src="{{ static_v('js/drafts.js') }}"></script>
+{% endblock %}

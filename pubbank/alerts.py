@@ -172,8 +172,9 @@ def choose_window(count_fn, start, today, cap):
 def get_settings(conn, org_id):
     conn.execute("INSERT INTO alert_settings (org_id) VALUES (%s) ON CONFLICT DO NOTHING", (org_id,))
     conn.commit()
-    r = conn.execute("SELECT monthly_cap, timezone, cap_notice_month FROM alert_settings WHERE org_id = %s", (org_id,)).fetchone()
-    return {"monthly_cap": float(r[0]), "timezone": r[1], "cap_notice_month": r[2]}
+    r = conn.execute("SELECT monthly_cap, timezone, cap_notice_month, digest_hour, last_digest_at, last_digest_status FROM alert_settings WHERE org_id = %s",
+                     (org_id,)).fetchone()
+    return {"monthly_cap": float(r[0]), "timezone": r[1], "cap_notice_month": r[2], "digest_hour": r[3], "last_digest_at": r[4], "last_digest_status": r[5]}
 
 
 def save_settings(conn, org_id, cap, tz):
@@ -187,7 +188,9 @@ def save_settings(conn, org_id, cap, tz):
     if not valid_tz(tz):
         return "That timezone was not recognised. Use a name like America/New_York."
     get_settings(conn, org_id)
-    conn.execute("UPDATE alert_settings SET monthly_cap = %s, timezone = %s, updated_at = now() WHERE org_id = %s", (cap, tz, org_id))
+    hour = get_settings(conn, org_id)["digest_hour"]
+    conn.execute("UPDATE alert_settings SET monthly_cap = %s, timezone = %s, next_digest_at = %s, updated_at = now() WHERE org_id = %s",
+                 (cap, tz, next_due("daily", hour, tz), org_id))
     for sid, freq, hour, last in conn.execute("SELECT id, frequency, run_hour, last_run_at FROM saved_searches WHERE org_id = %s AND active", (org_id,)).fetchall():
         conn.execute("UPDATE saved_searches SET next_due_at = %s WHERE id = %s", (next_due(freq, hour, tz, last), sid))
     conn.commit()
@@ -210,16 +213,9 @@ def eligible_people(conn, folder):
            WHERE m.org_folder = %s AND u.active AND (m.role = 'admin' OR m.can_review) ORDER BY lower(u.email)""", (folder,))]
 
 
-def _recipient_emails(conn, s, folder):
-    return [r[0] for r in conn.execute(
-        """SELECT u.email FROM users u WHERE u.id = ANY(%s) AND u.active AND (u.is_super OR EXISTS
-               (SELECT 1 FROM memberships m WHERE m.user_id = u.id AND m.org_folder = %s AND (m.role = 'admin' OR m.can_review)))
-           ORDER BY lower(u.email)""", (list(s["recipients"]), folder))]
-
-
 # ---------------------------------------------------------------------------------------------- saved searches
 COLS = ("id, org_id, name, query, frequency, run_hour, start_date, searched_through, include_preprints, email_if_empty, recipients, active, "
-        "next_due_at, last_run_at, last_status, last_mail_error")
+        "next_due_at, last_run_at, last_status, last_mail_error, remind_unreviewed, last_reminded_at, last_found")
 KEYS = [c.strip() for c in COLS.split(",")]
 
 
@@ -268,7 +264,7 @@ def save_search(conn, org_id, folder, user_id, sid, f):
     start = min(start, today)
     people = {p["id"] for p in eligible_people(conn, folder)}
     recips = [i for i in dict.fromkeys(int(x) for x in (f.get("recipients") or []) if str(x).isdigit()) if i in people] or ([user_id] if user_id else [])
-    inc, empty = bool(f.get("include_preprints")), bool(f.get("email_if_empty"))
+    inc, empty, remind = bool(f.get("include_preprints")), bool(f.get("email_if_empty")), bool(f.get("remind_unreviewed"))
     if sid:
         old = get_search(conn, sid, org_id)
         if not old:
@@ -276,12 +272,12 @@ def save_search(conn, org_id, folder, user_id, sid, f):
         through = start if start != old["start_date"] else old["searched_through"]
         due = old["next_due_at"] if (freq, hour) == (old["frequency"], old["run_hour"]) else next_due(freq, hour, st["timezone"], old["last_run_at"])
         conn.execute("""UPDATE saved_searches SET name=%s, query=%s, frequency=%s, run_hour=%s, start_date=%s, searched_through=%s, include_preprints=%s,
-                        email_if_empty=%s, recipients=%s, next_due_at=%s WHERE id=%s AND org_id=%s""",
-                     (name, query, freq, hour, start, through, inc, empty, Jsonb(recips), due, sid, org_id))
+                        email_if_empty=%s, recipients=%s, next_due_at=%s, remind_unreviewed=%s WHERE id=%s AND org_id=%s""",
+                     (name, query, freq, hour, start, through, inc, empty, Jsonb(recips), due, remind, sid, org_id))
     else:
         sid = conn.execute("""INSERT INTO saved_searches (org_id, name, query, frequency, run_hour, start_date, searched_through, include_preprints,
-                              email_if_empty, recipients, next_due_at, created_by) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
-                           (org_id, name, query, freq, hour, start, start, inc, empty, Jsonb(recips), next_due(freq, hour, st["timezone"]), user_id)).fetchone()[0]
+                              email_if_empty, recipients, next_due_at, created_by, remind_unreviewed) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
+                           (org_id, name, query, freq, hour, start, start, inc, empty, Jsonb(recips), next_due(freq, hour, st["timezone"]), user_id, remind)).fetchone()[0]
     conn.commit()
     return sid, ""
 
@@ -371,11 +367,9 @@ def run_search(sid):
                 parts.append(f"one day had more than {PER_RUN_CAP} matches and only the first {PER_RUN_CAP} were queued: narrow the search")
             if behind:
                 parts.append(f"working through older papers (checked up to {end:%b %d, %Y})")
-            conn.execute("""UPDATE saved_searches SET searched_through = %s, last_run_at = %s, last_status = %s, next_due_at = %s WHERE id = %s""",
-                         (end, now, ". ".join(parts) + ".", now + timedelta(minutes=2) if behind else next_due(s["frequency"], s["run_hour"], st["timezone"], now), sid))
+            conn.execute("""UPDATE saved_searches SET searched_through = %s, last_run_at = %s, last_status = %s, next_due_at = %s, last_found = %s WHERE id = %s""",
+                         (end, now, ". ".join(parts) + ".", now + timedelta(minutes=2) if behind else next_due(s["frequency"], s["run_hour"], st["timezone"], now), added, sid))
             conn.commit()
-            if not behind:
-                notify(conn, s)
         except Exception as e:                      # noqa: BLE001
             conn.rollback()
             msg = apikey.scrub(f"{type(e).__name__}: {e}")[:300]
@@ -415,49 +409,6 @@ def _queue(conn, s, recs):
 # ---------------------------------------------------------------------------------------------- email
 def _base():
     return os.environ.get("PUBBANK_BASE_URL", "").rstrip("/")
-
-
-def _hint_words(h):
-    return {"preprint": "preprint, not peer reviewed", "pmc": "free full text may be available", "abstract": "abstract only"}.get(h, "")
-
-
-def notify(conn, s):
-    """Email the search's recipients about papers they have not yet been told about (or, if the search asks for it, that nothing new turned up)."""
-    folder = folder_of(conn, s["org_id"])
-    s = get_search(conn, s["id"]) or s
-    pend = conn.execute("""SELECT id, title, rec, text_hint FROM search_hits WHERE search_id = %s AND status = 'pending' AND notified_at IS NULL
-                           ORDER BY id""", (s["id"],)).fetchall()
-    if not pend and not s["email_if_empty"]:
-        return
-    from pubbank import orgs
-    org_name = orgs.load(folder)["name"]
-    link = f"{_base()}/org/{folder}/alerts/review" if _base() else "(open your installation and choose Review papers)"
-    if pend:
-        lines = []
-        for _id, title, rec, hint in pend[:15]:
-            lines.append(f"  - {title}\n    {', '.join(str(x) for x in (rec.get('journal'), rec.get('year')) if x)} ({_hint_words(hint)})")
-        more = f"\n  ...and {len(pend) - 15} more" if len(pend) > 15 else ""
-        subject = f"{len(pend)} new paper{'' if len(pend) == 1 else 's'} for {org_name}: {s['name']}"
-        body = (f"Your saved search \"{s['name']}\" found {len(pend)} new paper{'' if len(pend) == 1 else 's'} for the {org_name} library.\n\n"
-                + "\n".join(lines) + more + f"\n\nChoose which to add to the library:\n{link}\n\n"
-                "Nothing is added until someone approves it. You are receiving this because you were chosen as a recipient for this search.\n")
-    else:
-        subject = f"Nothing new this time for {org_name}: {s['name']}"
-        body = (f"Your saved search \"{s['name']}\" ran and found no new papers for the {org_name} library.\n\n"
-                f"{link}\n\nYou are receiving this because the search is set to confirm quiet checks.\n")
-    emails, errors, sent = _recipient_emails(conn, s, folder), [], 0
-    if not emails:
-        errors.append("no recipient who can still review papers")
-    for em in emails:
-        try:
-            mailer.send(em, subject, body)
-            sent += 1
-        except Exception as e:                      # noqa: BLE001
-            errors.append(apikey.scrub(str(e))[:160])
-    if sent and pend:
-        conn.execute("UPDATE search_hits SET notified_at = now() WHERE id = ANY(%s)", ([p[0] for p in pend],))
-    conn.execute("UPDATE saved_searches SET last_mail_error = %s WHERE id = %s", ("; ".join(dict.fromkeys(errors))[:400] or None, s["id"]))
-    conn.commit()
 
 
 def notify_admins(conn, org_id, subject, body):
@@ -661,6 +612,14 @@ def tick():
         conn.close()
     for sid in claimed:
         run_search(sid)
+    from pubbank import digest                      # one combined email per person, at each organization's digest time
+    conn = connect()
+    try:
+        digests = digest.due_orgs(conn)
+    finally:
+        conn.close()
+    for oid in digests:
+        digest.send_digest(oid)
     for oid in approved:
         process_approved(oid)
     for oid in auto:

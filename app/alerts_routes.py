@@ -9,7 +9,7 @@ from datetime import date
 from fastapi import Form, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
-from pubbank import alerts, mailer, ncbi
+from pubbank import alerts, digest, mailer, ncbi
 from pubbank.db import connect
 
 
@@ -53,7 +53,8 @@ def register(app, page, org_or_404, org_id):
                        freqs=alerts.FREQUENCIES, zones=alerts.COMMON_ZONES, default_start=default_start, pending=alerts.pending_count(conn, oid),
                        recent=alerts.recent_added(conn, oid), failed=alerts.failed_hits(conn, oid), in_progress=alerts.in_progress(conn, oid),
                        backlog=len(backlog), problem=problem, est=est, spent=spent, remaining=max(st["monthly_cap"] - spent, 0),
-                       mail_ok=mailer.configured(), per_run=alerts.PER_RUN_CAP, ncbi=ncbi.status(conn, oid))
+                       mail_ok=mailer.configured(), per_run=alerts.PER_RUN_CAP, ncbi=ncbi.status(conn, oid),
+                       digest_last=stamp(st["last_digest_at"]))
         return page(request, "alerts.html", **ctx)
 
     @app.post("/org/{folder}/alerts/preview")
@@ -84,6 +85,7 @@ def register(app, page, org_or_404, org_id):
         f = {k: form.get(k) for k in ("name", "query", "frequency", "run_hour", "start_date")}
         f["include_preprints"] = form.get("include_preprints") == "yes"
         f["email_if_empty"] = form.get("email_if_empty") == "yes"
+        f["remind_unreviewed"] = form.get("remind_unreviewed") == "yes"
         f["recipients"] = form.getlist("recipients")
         sid = form.get("id")
         with connect() as conn:
@@ -135,6 +137,27 @@ def register(app, page, org_or_404, org_id):
         with connect() as conn:
             error = alerts.save_settings(conn, org_id(conn, org), monthly_cap, timezone.strip())
         return _back(folder, err=error) if error else _back(folder, msg="Settings saved.")
+
+    @app.post("/org/{folder}/alerts/digest")
+    def alerts_digest_time(folder: str, digest_hour: str = Form("8")):
+        org = org_or_404(folder)
+        if org is None:
+            return HTMLResponse("Unknown organization", status_code=404)
+        with connect() as conn:
+            error = digest.save_time(conn, org_id(conn, org), digest_hour)
+        return _back(folder, err=error) if error else _back(folder, msg="Digest time saved.")
+
+    @app.post("/org/{folder}/alerts/test-email")
+    def alerts_test_email(request: Request, folder: str):
+        """Send the signed-in administrator a sample digest, so they can see it arrive and what it looks like. Changes nothing."""
+        org = org_or_404(folder)
+        if org is None:
+            return HTMLResponse("Unknown organization", status_code=404)
+        if not mailer.configured():
+            return _back(folder, err="Email is not set up on this installation yet, so a test cannot be sent.")
+        with connect() as conn:
+            ok, msg = digest.send_test(conn, org_id(conn, org), folder, request.state.user["email"])
+        return _back(folder, msg=msg) if ok else _back(folder, err=msg)
 
     @app.post("/org/{folder}/alerts/retry")
     def alerts_retry(folder: str):

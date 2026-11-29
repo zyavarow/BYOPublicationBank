@@ -8,7 +8,7 @@ a rejection, add to the library, and the monthly spending limit. Prints "ok" or 
 """
 import os
 import sys
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -263,6 +263,36 @@ def part2():
         conn.execute("INSERT INTO alert_extractions (org_id, run_id, est_usd) VALUES (%s, 0, 7.50)", (oid,))
         conn.commit()
         check("the month's spending adds up estimates for runs in flight", abs(alerts.month_spent(conn, oid, "UTC") - 7.5) < 1e-6)
+
+        # the preprint service being slow or down must not lose the PubMed papers, nor skip any preprint dates
+        real_epmc = alerts.epmc_search
+
+        def slow(*a, **k):
+            raise TimeoutError("read timed out")
+        alerts.epmc_search = slow
+        pm_recs["106"] = rec("106", "A PubMed paper found while the preprint service is down")
+        pubmed["ids"] = ["106"]
+        before = alerts.get_search(conn, sid)["searched_through"]
+        alerts.run_search(sid)
+        s = alerts.get_search(conn, sid)
+        check("if the preprint service fails, PubMed papers are still queued and the same dates are checked again within the hour",
+              conn.execute("SELECT count(*) FROM search_hits WHERE org_id = %s AND hit_key = 'pmid:106'", (oid,)).fetchone()[0] == 1
+              and "did not respond" in s["last_status"] and s["searched_through"] == before
+              and s["next_due_at"] <= datetime.now(timezone.utc) + timedelta(hours=1, minutes=1))
+        alerts.epmc_search = real_epmc
+        pubmed["ids"] = all_ids
+
+        real_get = alerts.requests.get
+        alerts.requests.get = lambda url, **kw: type("R", (), {"json": lambda self: {"collection": [{"abstract": "Old version."}, {"abstract": "Latest version of the abstract."}]}})()
+        r = alerts.fill_preprint_abstract({"doi": "10.1101/x", "journal": "bioRxiv", "abstract": ""})
+        alerts.requests.get = real_get
+        check("a preprint's abstract is filled in from bioRxiv (latest version)", r["abstract"] == "Latest version of the abstract.")
+
+        check("time zones accept abbreviations and everyday words", alerts.resolve_tz("EST") == "America/New_York" and alerts.resolve_tz("pacific") == "America/Los_Angeles"
+              and alerts.resolve_tz("bst") == "Europe/London" and alerts.resolve_tz("america/new_york") == "America/New_York"
+              and alerts.resolve_tz("Europe/Madrid") == "Europe/Madrid" and alerts.resolve_tz("Nowhere") is None)
+        check("an unknown time zone is refused with a helpful message", "abbreviation" in alerts.save_timezone(conn, oid, "Narnia"))
+        check("saving a time zone by abbreviation stores the full name", not alerts.save_timezone(conn, oid, "PST") and alerts.get_settings(conn, oid)["timezone"] == "America/Los_Angeles")
 
         alerts.set_active(conn, oid, sid, False)
         check("a paused search is not picked up", conn.execute("SELECT count(*) FROM saved_searches WHERE id = %s AND active AND next_due_at <= now() + interval '10 years'", (sid,)).fetchone()[0] == 0)

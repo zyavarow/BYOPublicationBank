@@ -33,9 +33,48 @@ PER_RUN_CAP = 100                  # most papers one run puts in the queue; a la
 EPMC_URL = "https://www.ebi.ac.uk/europepmc/webservices/rest/search"
 EPMC_TEXT_URL = "https://www.ebi.ac.uk/europepmc/webservices/rest/PPR/{id}/fullTextXML"
 DUP_SCORE = 85                     # title similarity (0-100) at which a new paper is flagged as possibly the same work as one already held (only a hint to the reviewer; unrelated titles score about 60-75)
-COMMON_ZONES = ["UTC", "America/New_York", "America/Chicago", "America/Denver", "America/Los_Angeles", "America/Toronto", "America/Sao_Paulo",
-                "Europe/London", "Europe/Dublin", "Europe/Paris", "Europe/Berlin", "Europe/Rome", "Asia/Dubai", "Asia/Kolkata", "Asia/Singapore",
-                "Asia/Tokyo", "Australia/Sydney", "Pacific/Auckland"]
+ZONE_CHOICES = [   # (time zone name, what people see); daylight saving is handled automatically
+    ("America/New_York", "US & Canada Eastern (EST / EDT)"), ("America/Chicago", "US & Canada Central (CST / CDT)"),
+    ("America/Denver", "US & Canada Mountain (MST / MDT)"), ("America/Phoenix", "Arizona (MST, no daylight saving)"),
+    ("America/Los_Angeles", "US & Canada Pacific (PST / PDT)"), ("America/Anchorage", "Alaska (AKST / AKDT)"), ("Pacific/Honolulu", "Hawaii (HST)"),
+    ("America/Halifax", "Atlantic Canada (AST / ADT)"), ("America/Sao_Paulo", "Brazil, Sao Paulo"), ("Europe/London", "UK and Ireland (GMT / BST)"),
+    ("Europe/Paris", "Central Europe (CET / CEST)"), ("Europe/Athens", "Eastern Europe (EET / EEST)"), ("Asia/Jerusalem", "Israel"),
+    ("Asia/Dubai", "Gulf (GST)"), ("Asia/Kolkata", "India (IST)"), ("Asia/Singapore", "Singapore"), ("Asia/Tokyo", "Japan (JST)"),
+    ("Australia/Sydney", "Australia Eastern (AEST / AEDT)"), ("Australia/Perth", "Australia Western (AWST)"), ("Pacific/Auckland", "New Zealand (NZST / NZDT)"),
+    ("UTC", "UTC (no daylight saving)"),
+]
+TZ_ALIASES = {
+    "est": "America/New_York", "edt": "America/New_York", "et": "America/New_York", "eastern": "America/New_York", "us eastern": "America/New_York",
+    "cst": "America/Chicago", "cdt": "America/Chicago", "ct": "America/Chicago", "central": "America/Chicago",
+    "mst": "America/Denver", "mdt": "America/Denver", "mt": "America/Denver", "mountain": "America/Denver",
+    "pst": "America/Los_Angeles", "pdt": "America/Los_Angeles", "pt": "America/Los_Angeles", "pacific": "America/Los_Angeles",
+    "akst": "America/Anchorage", "akdt": "America/Anchorage", "alaska": "America/Anchorage", "hst": "Pacific/Honolulu", "hawaii": "Pacific/Honolulu",
+    "ast": "America/Halifax", "adt": "America/Halifax", "atlantic": "America/Halifax",
+    "gmt": "Europe/London", "bst": "Europe/London", "uk": "Europe/London", "london": "Europe/London",
+    "cet": "Europe/Paris", "cest": "Europe/Paris", "eet": "Europe/Athens", "eest": "Europe/Athens",
+    "ist": "Asia/Kolkata", "india": "Asia/Kolkata", "jst": "Asia/Tokyo", "aest": "Australia/Sydney", "aedt": "Australia/Sydney",
+    "awst": "Australia/Perth", "nzst": "Pacific/Auckland", "nzdt": "Pacific/Auckland", "utc": "UTC", "z": "UTC",
+}
+
+
+def resolve_tz(text):
+    """A time zone name from what someone typed or chose: a full name like America/New_York (any capitalisation), or a common
+    abbreviation or word like EST, Pacific, BST. None if not recognised."""
+    t = (text or "").strip()
+    if not t:
+        return None
+    if t.lower() in TZ_ALIASES:
+        return TZ_ALIASES[t.lower()]
+    for name, _label in ZONE_CHOICES:
+        if name.lower() == t.lower():
+            return name
+    return t if (valid_tz(t) and "/" in t) or t == "UTC" else None
+
+
+def zone_label(name):
+    return next((label for n, label in ZONE_CHOICES if n == name), name)
+
+
 
 
 # ---------------------------------------------------------------------------------------------- time
@@ -108,19 +147,47 @@ def _epmc_rec(x):
             "pub_types": ["Preprint"], "is_preprint": True, "epmc_id": x.get("id")}
 
 
+def _epmc_get(params):
+    """One Europe PMC request, with one retry: the service is sometimes slow or returns an empty reply."""
+    last = None
+    for attempt in range(2):
+        try:
+            r = requests.get(EPMC_URL, params=params, timeout=60, headers={"User-Agent": "byo-publication-bank/1.0"})
+            r.raise_for_status()
+            return r.json()
+        except Exception as e:                      # noqa: BLE001
+            last = e
+            time.sleep(3 + 5 * attempt)
+    raise last
+
+
 def epmc_search(query, d0, d1, retmax=0):
-    """(count, records) of bioRxiv / medRxiv preprints first posted between two dates, from Europe PMC."""
+    """(count, records) of bioRxiv / medRxiv preprints first posted between two dates, from Europe PMC. Uses Europe PMC's quick listing
+    (title, authors, date, DOI); its full records with abstracts take 20 seconds or more per batch, so abstracts come from bioRxiv /
+    medRxiv instead, and only for preprints that actually join the review queue (fill_preprint_abstract)."""
     terms = _epmc_terms(query)
     if not terms:
         return 0, []
     q = (f'({terms}) AND SRC:PPR AND (PUBLISHER:"bioRxiv" OR PUBLISHER:"medRxiv") AND FIRST_PDATE:[{d0:%Y-%m-%d} TO {d1:%Y-%m-%d}]')
-    r = requests.get(EPMC_URL, params={"query": q, "format": "json", "resultType": "core", "pageSize": max(1, min(retmax or 1, 100))},
-                     timeout=30, headers={"User-Agent": "byo-publication-bank/1.0"})
-    r.raise_for_status()
-    d = r.json()
+    d = _epmc_get({"query": q, "format": "json", "resultType": "lite", "pageSize": max(1, min(retmax or 1, 100))})
     n = int(d.get("hitCount", 0))
     recs = [_epmc_rec(x) for x in (d.get("resultList") or {}).get("result", [])] if retmax else []
     return n, recs[:retmax]
+
+
+def fill_preprint_abstract(rec):
+    """Add the abstract to a preprint record from bioRxiv / medRxiv's own service (about a second each). Leaves it empty if not reachable."""
+    if rec.get("abstract") or not rec.get("doi"):
+        return rec
+    server = "medrxiv" if "medrxiv" in (rec.get("journal") or "").lower() else "biorxiv"
+    try:
+        r = requests.get(f"https://api.biorxiv.org/details/{server}/{rec['doi']}", timeout=20, headers={"User-Agent": "byo-publication-bank/1.0"})
+        coll = (r.json() or {}).get("collection") or []
+        if coll:
+            rec["abstract"] = sources._txt(coll[-1].get("abstract") or "")      # the latest version
+    except Exception:                               # noqa: BLE001
+        pass
+    return rec
 
 
 def hit_key(rec):
@@ -177,16 +244,32 @@ def get_settings(conn, org_id):
     return {"monthly_cap": float(r[0]), "timezone": r[1], "cap_notice_month": r[2], "digest_hour": r[3], "last_digest_at": r[4], "last_digest_status": r[5]}
 
 
-def save_settings(conn, org_id, cap, tz):
-    """The monthly limit (US dollars) for reading new papers, and the timezone. Returns an error message, or '' when saved."""
+def save_timezone(conn, org_id, text):
+    """Set the organization's time zone (moves every saved search's schedule and the digest with it). Returns an error message or ''."""
+    tz = resolve_tz(text)
+    if not tz:
+        return "That time zone was not recognised. Choose one from the list, or type a name like America/New_York or an abbreviation like EST."
+    st = get_settings(conn, org_id)
+    conn.execute("UPDATE alert_settings SET timezone = %s, next_digest_at = %s, updated_at = now() WHERE org_id = %s", (tz, next_due("daily", st["digest_hour"], tz), org_id))
+    for sid, freq, hour, last in conn.execute("SELECT id, frequency, run_hour, last_run_at FROM saved_searches WHERE org_id = %s AND active", (org_id,)).fetchall():
+        conn.execute("UPDATE saved_searches SET next_due_at = %s WHERE id = %s", (next_due(freq, hour, tz, last), sid))
+    conn.commit()
+    return ""
+
+
+def save_settings(conn, org_id, cap, tz=None):
+    """The monthly limit (US dollars) for reading new papers (and, if given, the time zone). Returns an error message, or '' when saved."""
+    if tz is None:
+        tz = get_settings(conn, org_id)["timezone"]
     try:
         cap = round(float(cap), 2)
     except (TypeError, ValueError):
         return "Enter the monthly limit as a number of dollars."
     if not 0 <= cap <= 10000:
         return "The monthly limit must be between $0 and $10,000."
-    if not valid_tz(tz):
-        return "That timezone was not recognised. Use a name like America/New_York."
+    tz = resolve_tz(tz)
+    if not tz:
+        return "That time zone was not recognised. Use a name like America/New_York or an abbreviation like EST."
     get_settings(conn, org_id)
     hour = get_settings(conn, org_id)["digest_hour"]
     conn.execute("UPDATE alert_settings SET monthly_cap = %s, timezone = %s, next_digest_at = %s, updated_at = now() WHERE org_id = %s",
@@ -346,17 +429,33 @@ def run_search(sid):
             start = min(s["searched_through"], today)
             inc = s["include_preprints"]
 
+            preprint_problem = []                   # the preprint service failing never loses the PubMed results
+
             def count(a, b):
                 n = pubmed_search(s["query"], a, b)[0]
-                return n + (epmc_search(s["query"], a, b)[0] if inc else 0)
+                if inc and not preprint_problem:
+                    try:
+                        n += epmc_search(s["query"], a, b)[0]
+                    except Exception as e:          # noqa: BLE001
+                        preprint_problem.append(type(e).__name__)
+                return n
 
             end, total = choose_window(count, start, today, PER_RUN_CAP)
             _n, ids, _raw = pubmed_search(s["query"], start, end, retmax=PER_RUN_CAP)
             found = sources.fetch_pubmed(ids) if ids else {}
             recs = [found[i] for i in ids if i in found]
-            if inc:
-                recs += epmc_search(s["query"], start, end, retmax=PER_RUN_CAP)[1]
+            if inc and not preprint_problem:
+                try:
+                    recs += epmc_search(s["query"], start, end, retmax=PER_RUN_CAP)[1]
+                except Exception as e:              # noqa: BLE001
+                    preprint_problem.append(type(e).__name__)
             added, already, skipped = _queue(conn, s, recs)
+            if preprint_problem:                    # keep the PubMed papers, but look at the same dates again soon so no preprint is missed
+                conn.execute("UPDATE saved_searches SET last_run_at = %s, last_found = %s, last_status = %s, next_due_at = %s WHERE id = %s",
+                             (now, added, (f"{added} new paper{'' if added == 1 else 's'} from PubMed for review. The preprint service (Europe PMC) did not "
+                                          f"respond, so preprints will be checked again in an hour."), now + timedelta(hours=1), sid))
+                conn.commit()
+                return
             behind = end < today
             parts = [f"{added} new paper{'' if added == 1 else 's'} for review" if added else "Nothing new"]
             if already:
@@ -397,6 +496,8 @@ def _queue(conn, s, recs):
             already += 1
             continue
         seen.add(key)
+        if rec.get("is_preprint"):
+            fill_preprint_abstract(rec)
         hint = "preprint" if rec.get("is_preprint") else ("pmc" if rec.get("pmcid") else "abstract")
         note = _dup_note(rec.get("title"), pool)
         queued += conn.execute("""INSERT INTO search_hits (org_id, search_id, hit_key, title, is_preprint, text_hint, possible_dup, rec)
@@ -466,7 +567,7 @@ def process_approved(org_id):
             if rec.get("pmid"):
                 by_pmid[str(rec["pmid"])] = rec
             else:
-                preprints.append(rec)
+                preprints.append(fill_preprint_abstract(rec))     # a preprint without its abstract would be kept only as a citation
         jid = sources.new_job("alerts", f"{len(rows)} approved papers", org_id)
         sources._ingest(jid, org_id, by_pmid, preprints, "alert")
         job = sources.get_job(jid)

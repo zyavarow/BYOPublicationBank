@@ -50,7 +50,7 @@ def register(app, page, org_or_404, org_id):
             for s in searches:
                 s["due_label"], s["last_label"] = (stamp(s["next_due_at"]) if s["active"] else ""), stamp(s["last_run_at"])
             ctx = dict(org=org, msg=msg, err=err, st=st, searches=searches, people=alerts.eligible_people(conn, folder),
-                       freqs=alerts.FREQUENCIES, zones=alerts.COMMON_ZONES, default_start=default_start, pending=alerts.pending_count(conn, oid),
+                       freqs=alerts.FREQUENCIES, zones=alerts.ZONE_CHOICES, zone_label=alerts.zone_label(st["timezone"]), default_start=default_start, pending=alerts.pending_count(conn, oid),
                        recent=alerts.recent_added(conn, oid), failed=alerts.failed_hits(conn, oid), in_progress=alerts.in_progress(conn, oid),
                        backlog=len(backlog), problem=problem, est=est, spent=spent, remaining=max(st["monthly_cap"] - spent, 0),
                        mail_ok=mailer.configured(), per_run=alerts.PER_RUN_CAP, ncbi=ncbi.status(conn, oid),
@@ -130,22 +130,26 @@ def register(app, page, org_or_404, org_id):
         return _back(folder, msg="Search removed. Papers it already found stay in the queue, and rejected papers stay remembered.")
 
     @app.post("/org/{folder}/alerts/settings")
-    def alerts_settings(folder: str, monthly_cap: str = Form("0"), timezone: str = Form("UTC")):
+    def alerts_settings(folder: str, monthly_cap: str = Form("0")):
         org = org_or_404(folder)
         if org is None:
             return HTMLResponse("Unknown organization", status_code=404)
         with connect() as conn:
-            error = alerts.save_settings(conn, org_id(conn, org), monthly_cap, timezone.strip())
+            error = alerts.save_settings(conn, org_id(conn, org), monthly_cap)
         return _back(folder, err=error) if error else _back(folder, msg="Settings saved.")
 
     @app.post("/org/{folder}/alerts/digest")
-    def alerts_digest_time(folder: str, digest_hour: str = Form("8")):
+    def alerts_digest_time(folder: str, digest_hour: str = Form("8"), timezone: str = Form(""), timezone_other: str = Form("")):
+        """The time zone (for every schedule and for the month) and the hour the daily email goes out."""
         org = org_or_404(folder)
         if org is None:
             return HTMLResponse("Unknown organization", status_code=404)
         with connect() as conn:
-            error = digest.save_time(conn, org_id(conn, org), digest_hour)
-        return _back(folder, err=error) if error else _back(folder, msg="Digest time saved.")
+            oid = org_id(conn, org)
+            tz_text = timezone_other.strip() if timezone == "other" else timezone
+            error = alerts.save_timezone(conn, oid, tz_text) if tz_text else ""
+            error = error or digest.save_time(conn, oid, digest_hour)
+        return _back(folder, err=error) if error else _back(folder, msg="Time zone and digest time saved.")
 
     @app.post("/org/{folder}/alerts/test-email")
     def alerts_test_email(request: Request, folder: str):

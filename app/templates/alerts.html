@@ -53,7 +53,7 @@
     <div class="web-row end">
       <div class="g1"><label class="lab" for="f_frequency">How often</label>
         <select id="f_frequency" name="frequency">{% for k, label in freqs.items() %}<option value="{{ k }}"{{ ' selected' if k == 'weekly' }}>{{ label }}</option>{% endfor %}</select></div>
-      <div class="g1"><label class="lab" for="f_hour">Time the search runs ({{ st.timezone }})</label>
+      <div class="g1"><label class="lab" for="f_hour">Time the search runs ({{ zone_label }})</label>
         <select id="f_hour" name="run_hour">{% for h in range(24) %}<option value="{{ h }}"{{ ' selected' if h == 8 }}>{{ '%d:00 %s'|format((h % 12) or 12, 'a.m.' if h < 12 else 'p.m.') }}</option>{% endfor %}</select></div>
       <div class="g1"><label class="lab" for="f_start">Look for papers added since</label><input type="date" id="f_start" name="start_date" value="{{ default_start }}" required></div>
     </div>
@@ -79,10 +79,19 @@
 <section class="sec">
   <h2>Email digest</h2>
   <p class="plain">Once a day, everyone chosen for a search gets one email listing the new papers from their searches, each title linking to its PubMed or preprint page, with a button to review them. No email is sent on days with nothing new.</p>
-  <form method="post" action="/org/{{ org.folder }}/alerts/digest" class="web-row end">
-    <div class="g1"><label class="lab" for="d_hour">Send the digest at ({{ st.timezone }})</label>
-      <select id="d_hour" name="digest_hour">{% for h in range(24) %}<option value="{{ h }}"{{ ' selected' if h == st.digest_hour }}>{{ '%d:00 %s'|format((h % 12) or 12, 'a.m.' if h < 12 else 'p.m.') }}</option>{% endfor %}</select></div>
-    <button class="btn small" type="submit">Save</button>
+  {% set known = zones|map(attribute=0)|list %}
+  <form method="post" action="/org/{{ org.folder }}/alerts/digest" class="stack">
+    <div class="web-row end">
+      <div class="g2"><label class="lab" for="d_tz">Time zone (used for every schedule on this page)</label>
+        <select id="d_tz" name="timezone">{% for name, label in zones %}<option value="{{ name }}"{{ ' selected' if name == st.timezone }}>{{ label }}</option>{% endfor %}
+          <option value="other"{{ ' selected' if st.timezone not in known }}>Other…</option></select></div>
+      <div class="g1"><label class="lab" for="d_hour">Send the digest at</label>
+        <select id="d_hour" name="digest_hour">{% for h in range(24) %}<option value="{{ h }}"{{ ' selected' if h == st.digest_hour }}>{{ '%d:00 %s'|format((h % 12) or 12, 'a.m.' if h < 12 else 'p.m.') }}</option>{% endfor %}</select></div>
+      <button class="btn small" type="submit">Save</button>
+    </div>
+    <div id="tzOtherBox"{% if st.timezone in known %} hidden{% endif %}><label class="lab" for="d_tz_other">Other time zone</label>
+      <input type="text" id="d_tz_other" name="timezone_other" value="{{ st.timezone if st.timezone not in known else '' }}" placeholder="for example Europe/Madrid, or an abbreviation like EST"></div>
+    <div class="hint">Currently {{ zone_label }}. <button type="button" class="linkbtn" id="tzDetect" hidden></button> Changing it moves every search's schedule, the digest and the start of the month with it.</div>
   </form>
   <form method="post" action="/org/{{ org.folder }}/alerts/test-email" class="web-row center mt-s">
     <button class="btn small line" type="submit"{% if not mail_ok %} disabled{% endif %}>Send me a test email</button>
@@ -97,10 +106,9 @@
   <form method="post" action="/org/{{ org.folder }}/alerts/settings" class="stack">
     <div class="web-row end">
       <div class="g1"><label class="lab" for="s_cap">Monthly limit (US dollars)</label><input type="number" id="s_cap" name="monthly_cap" min="0" max="10000" step="0.5" value="{{ '%.2f'|format(st.monthly_cap) }}"></div>
-      <div class="g2"><label class="lab" for="s_tz">Timezone for schedules and for the month</label><input type="text" id="s_tz" name="timezone" list="zones" value="{{ st.timezone }}"><datalist id="zones">{% for z in zones %}<option value="{{ z }}">{% endfor %}</datalist></div>
       <button class="btn small" type="submit">Save</button>
     </div>
-    <div class="hint">So far this month: about ${{ '%.2f'|format(spent) }} of ${{ '%.2f'|format(st.monthly_cap) }} used (${{ '%.2f'|format(remaining) }} left). If the limit would be passed, extraction pauses, administrators are emailed, and it resumes next month or when you raise the limit. Changing the timezone moves each search's schedule with it.</div>
+    <div class="hint">So far this month: about ${{ '%.2f'|format(spent) }} of ${{ '%.2f'|format(st.monthly_cap) }} used (${{ '%.2f'|format(remaining) }} left). If the limit would be passed, extraction pauses, administrators are emailed, and it resumes next month or when you raise the limit.</div>
   </form>
   {% if backlog %}
   <div class="linkready" role="status">
@@ -158,6 +166,19 @@
     $("formTitle").textContent = "Edit search"; $("cancelEdit").hidden = false; $("formSec").scrollIntoView({ behavior: "smooth" });
   });
   $("cancelEdit").addEventListener("click", reset);
+  // time zone: show the free-text box for "Other", and offer the browser's own time zone
+  const tzSel = $("d_tz"), tzOther = $("tzOtherBox");
+  tzSel.addEventListener("change", () => { tzOther.hidden = tzSel.value !== "other"; });
+  try {
+    const mine = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (mine && mine !== {{ st.timezone|tojson }}) {
+      const b = $("tzDetect"), opt = [...tzSel.options].find((o) => o.value === mine);
+      b.textContent = "Use my computer's time zone (" + (opt ? opt.textContent : mine) + ")"; b.hidden = false;
+      b.addEventListener("click", () => {
+        if (opt) { tzSel.value = mine; tzOther.hidden = true; } else { tzSel.value = "other"; tzOther.hidden = false; $("d_tz_other").value = mine; }
+      });
+    }
+  } catch (e) {}
   $("previewBtn").addEventListener("click", async () => {
     const out = $("previewOut"); out.textContent = "Checking PubMed…";
     const body = new URLSearchParams({ query: $("f_query").value, start_date: $("f_start").value, include_preprints: $("f_pre").checked ? "yes" : "" });

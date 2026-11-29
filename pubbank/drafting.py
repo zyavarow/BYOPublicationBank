@@ -343,9 +343,9 @@ KIND_INSTRUCTIONS = {
 }
 PURPOSE_HINTS = {
     "full_text": "Ask, politely, whether they could share a copy of the paper for the organization's private research library, which is not shared publicly.",
-    "speak": "Invite them to speak to the organization's community (for example a webinar or conference); leave date and format as placeholders.",
+    "speak": "Invite them to speak to the organization's community. Do not say what events the organization holds unless its instructions say so: put the format, date and length in [placeholders].",
     "conversation": "Introduce the organization and offer a short conversation about their research and the patient community.",
-    "resources": "Introduce the organization and offer its resources (for example patient registry, community contacts, biosamples) that could help their research; use placeholders for specifics.",
+    "resources": "Introduce the organization and offer its resources that could help their research. Do not name specific resources (registry, biosamples, contacts) unless its instructions or the notes say it has them: use [placeholders].",
 }
 
 

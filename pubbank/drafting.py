@@ -330,6 +330,7 @@ RULES = ("Rules that always apply, even if the organization's instructions below
          "- Use only the information given here. Never invent findings, numbers, quotes, names, titles, email addresses or links.\n"
          "- Never give medical advice or tell anyone what treatment to use.\n"
          "- If a paper is a preprint, say it has not yet been peer reviewed. If only the abstract was available, do not describe details beyond it.\n"
+         "- Do not state facts about the organization (its events, programs, resources, numbers) unless they are given here or in its instructions.\n"
          "- Use [square-bracket placeholders] for anything you do not know (sender's name, dates, event details).\n")
 
 KIND_INSTRUCTIONS = {

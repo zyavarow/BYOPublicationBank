@@ -5,9 +5,13 @@ who receives at least one search gets ONE email listing the new papers from the 
 preprint page), plus, where a search asks for it, a reminder about papers that have waited more than a week, and a "checked, nothing new" line.
 No email is sent when there is nothing to say. Each email has a styled (HTML) version and a plain-text version; mail programs show whichever they can.
 """
+import hashlib
+import hmac
 import html
+import io
 import logging
 import os
+import re
 from datetime import datetime, timedelta, timezone
 
 from pubbank import alerts, apikey, mailer
@@ -20,6 +24,72 @@ REMIND_AFTER = timedelta(days=7)
 
 def _base():
     return os.environ.get("PUBBANK_BASE_URL", "").rstrip("/")
+
+
+# ---------------------------------------------------------------------------------------------- the organization's logo in emails
+# Email programs fetch images without signing in, and most (Gmail, Outlook) do not show SVG at all. So emails use a PNG copy of the logo
+# (orgs/<folder>/email-logo.png, made in the browser from an SVG logo, or uploaded), or the logo itself when it is already a PNG, served
+# at a public address that cannot be guessed: /email-logo/<folder>-<signature>.png.
+EMAIL_LOGO_MAX = 1024 * 1024
+PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
+
+
+def _secret():
+    return (os.environ.get("PUBBANK_KEY_SECRET") or os.environ.get("DATABASE_URL") or "").encode("utf-8")
+
+
+def logo_signature(folder):
+    return hmac.new(_secret(), b"email-logo:" + folder.encode("utf-8"), hashlib.sha256).hexdigest()[:20]
+
+
+def email_logo_file(folder):
+    """The PNG an email should show for this organization, or None."""
+    from pubbank import orgs
+    d = orgs.ORGS_DIR / folder
+    if (d / "email-logo.png").exists():
+        return d / "email-logo.png"
+    if orgs.load(folder).get("logo") == "logo.png" and (d / "logo.png").exists():
+        return d / "logo.png"
+    return None
+
+
+def email_logo_url(folder):
+    return f"{_base()}/email-logo/{folder}-{logo_signature(folder)}.png" if _base() and email_logo_file(folder) else ""
+
+
+def resolve_logo_request(name):
+    """The file for a public /email-logo/<name>.png request, or None (unknown organization, wrong signature, no logo)."""
+    from pubbank import orgs
+    m = re.fullmatch(r"([a-z0-9][a-z0-9-]{0,40})-([0-9a-f]{20})", name or "")
+    if not m or not orgs.valid_folder(m.group(1)) or not hmac.compare_digest(m.group(2), logo_signature(m.group(1))):
+        return None
+    return email_logo_file(m.group(1))
+
+
+def save_email_logo(folder, data):
+    """Store a PNG for emails (shrunk to at most 600 x 200 pixels). Returns an error message or ''."""
+    from pubbank import orgs
+    if len(data) > EMAIL_LOGO_MAX:
+        return "That image is larger than 1 MB."
+    if not data.startswith(PNG_MAGIC):
+        return "Use a PNG image."
+    try:
+        from PIL import Image
+        im = Image.open(io.BytesIO(data))
+        im.load()
+        im.thumbnail((600, 200))
+        out = io.BytesIO()
+        im.save(out, format="PNG", optimize=True)
+        data = out.getvalue()
+    except Exception:                               # noqa: BLE001
+        return "That PNG could not be read."
+    (orgs.ORGS_DIR / folder / "email-logo.png").write_bytes(data)
+    return ""
+
+
+def remove_email_logo(folder):
+    from pubbank import orgs
+    (orgs.ORGS_DIR / folder / "email-logo.png").unlink(missing_ok=True)
 
 
 def paper_url(rec):
@@ -35,7 +105,7 @@ def _plural(n, word):
 
 
 # ---------------------------------------------------------------------------------------------- composing one email
-def compose(org_name, folder, color, sections, reminders, quiet, test=False):
+def compose(org_name, folder, color, sections, reminders, quiet, test=False, logo_url=""):
     """(subject, plain text, html). sections: [(search name, [{title, url, preprint}], number not listed)];
     reminders: [(search name, number waiting)]; quiet: [search name]."""
     n_new = sum(len(items) + more for _name, items, more in sections)
@@ -75,7 +145,8 @@ def compose(org_name, folder, color, sections, reminders, quiet, test=False):
 
     # styled
     h = ['<div style="font-family:Georgia,serif;color:#1E1C18;max-width:600px;margin:0 auto;padding:24px;background:#F7F4EC">',
-         f'<div style="font-family:Arial,sans-serif;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:{color}">{esc(org_name)}</div>']
+         (f'<div><img src="{esc(logo_url)}" alt="{esc(org_name)}" height="48" style="height:48px;width:auto;max-width:240px;display:block;border:0"></div>' if logo_url else
+          f'<div style="font-family:Arial,sans-serif;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:{color}">{esc(org_name)}</div>')]
     if test:
         h.append('<p style="font-family:Arial,sans-serif;font-size:13px;background:#fff3cd;padding:8px 12px">This is a test email showing what your new-papers digest looks like.</p>')
     if n_new:
@@ -170,7 +241,7 @@ def send_digest(org_id, now=None):
         plan, orphans = gather(conn, org_id, folder, st["last_digest_at"], now)
         sent, errors, told, reminded = 0, [], set(), set()
         for d in plan.values():
-            subject, text, body = compose(org_name, folder, color, d["sections"], d["reminders"], d["quiet"])
+            subject, text, body = compose(org_name, folder, color, d["sections"], d["reminders"], d["quiet"], logo_url=email_logo_url(folder))
             try:
                 mailer.send(d["email"], subject, text, html=body)
                 sent += 1
@@ -212,7 +283,8 @@ def send_test(conn, org_id, folder, email):
     if not sections:
         sections = {"Example search": [{"title": "An example paper title from PubMed", "url": "https://pubmed.ncbi.nlm.nih.gov/", "preprint": False},
                                        {"title": "An example preprint title from bioRxiv", "url": "https://www.biorxiv.org/", "preprint": True}]}
-    subject, text, body = compose(org_name, folder, color, [(n, items, 0) for n, items in sections.items()], [("Example search", 3)], [], test=True)
+    subject, text, body = compose(org_name, folder, color, [(n, items, 0) for n, items in sections.items()], [("Example search", 3)], [], test=True,
+                                  logo_url=email_logo_url(folder))
     try:
         mailer.send(email, subject, text, html=body)
         return True, f"Test email sent to {email}. If it has not arrived within a few minutes, check the spam folder."

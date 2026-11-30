@@ -6,8 +6,8 @@ or a member who has been allowed to review new papers may open.
 import threading
 from datetime import date
 
-from fastapi import Form, Request
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi import Form, Request, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 
 from pubbank import alerts, digest, mailer, ncbi
 from pubbank.db import connect
@@ -54,7 +54,8 @@ def register(app, page, org_or_404, org_id):
                        recent=alerts.recent_added(conn, oid), failed=alerts.failed_hits(conn, oid), in_progress=alerts.in_progress(conn, oid),
                        backlog=len(backlog), problem=problem, est=est, spent=spent, remaining=max(st["monthly_cap"] - spent, 0),
                        mail_ok=mailer.configured(), per_run=alerts.PER_RUN_CAP, ncbi=ncbi.status(conn, oid),
-                       digest_last=stamp(st["last_digest_at"]))
+                       digest_last=stamp(st["last_digest_at"]), email_logo=digest.email_logo_url(folder),
+                       has_email_logo_file=digest.email_logo_file(folder) is not None, logo_is_svg=org.get("logo") == "logo.svg")
         return page(request, "alerts.html", **ctx)
 
     @app.post("/org/{folder}/alerts/preview")
@@ -162,6 +163,32 @@ def register(app, page, org_or_404, org_id):
         with connect() as conn:
             ok, msg = digest.send_test(conn, org_id(conn, org), folder, request.state.user["email"])
         return _back(folder, msg=msg) if ok else _back(folder, err=msg)
+
+    @app.get("/email-logo/{name}.png")
+    def email_logo_public(name: str):
+        """The organization's logo for emails. Public (email programs do not sign in) but only at a signed address that cannot be guessed."""
+        path = digest.resolve_logo_request(name)
+        if path is None:
+            return Response("Not found", status_code=404)
+        return FileResponse(path, media_type="image/png", headers={"Cache-Control": "public, max-age=86400", "X-Content-Type-Options": "nosniff"})
+
+    @app.post("/org/{folder}/alerts/email-logo")
+    def alerts_email_logo(folder: str, file: UploadFile = None):
+        org = org_or_404(folder)
+        if org is None:
+            return HTMLResponse("Unknown organization", status_code=404)
+        if file is None or not file.filename:
+            return _back(folder, err="Choose a PNG image first.")
+        error = digest.save_email_logo(folder, file.file.read(digest.EMAIL_LOGO_MAX + 1))
+        return _back(folder, err=error) if error else _back(folder, msg="Logo for emails saved. Send a test email to see it.")
+
+    @app.post("/org/{folder}/alerts/email-logo/remove")
+    def alerts_email_logo_remove(folder: str):
+        org = org_or_404(folder)
+        if org is None:
+            return HTMLResponse("Unknown organization", status_code=404)
+        digest.remove_email_logo(folder)
+        return _back(folder, msg="Logo for emails removed; emails show the organization's name instead.")
 
     @app.post("/org/{folder}/alerts/retry")
     def alerts_retry(folder: str):

@@ -79,6 +79,35 @@ def part1():
     check("an administrator can review", auth.allows(admin, "exd", "reviewer"))
     check("review permission in one organization does not carry to another", not auth.allows(rev, "other", "reviewer"))
 
+    # the organization's logo in emails: a PNG at a signed public address (uses a throwaway organization folder, removed at the end)
+    import io
+    import shutil
+    from PIL import Image
+    from pubbank import digest, orgs
+    tmp = orgs.ORGS_DIR / "zz-logo-check"
+    tmp.mkdir(exist_ok=True)
+    try:
+        os.environ["PUBBANK_BASE_URL"] = "https://example.test"
+        check("access: the email-logo address is public (email programs don't sign in)", access.classify("/email-logo/x-y.png")[0] == "public")
+        check("without a PNG logo, emails show the name", digest.email_logo_url("zz-logo-check") == "")
+        check("an image that is not a PNG is refused", digest.save_email_logo("zz-logo-check", b"<svg></svg>") != "")
+        buf = io.BytesIO()
+        Image.new("RGB", (1800, 300), "red").save(buf, format="PNG")
+        check("a PNG is saved, shrunk to fit 600 x 200", not digest.save_email_logo("zz-logo-check", buf.getvalue())
+              and Image.open(tmp / "email-logo.png").size == (600, 100))
+        url = digest.email_logo_url("zz-logo-check")
+        name = url.rsplit("/", 1)[-1][:-4]
+        check("the email links to a signed address that serves the PNG", url.startswith("https://example.test/email-logo/zz-logo-check-")
+              and digest.resolve_logo_request(name) == tmp / "email-logo.png")
+        check("a wrong or guessed signature serves nothing", digest.resolve_logo_request("zz-logo-check-" + "0" * 20) is None
+              and digest.resolve_logo_request("dada2-" + name.rsplit("-", 1)[-1]) is None and digest.resolve_logo_request("../x") is None)
+        _s, _t, body = digest.compose("Logo Org", "zz-logo-check", "#2B6E5E", [("S", [{"title": "T", "url": "", "preprint": False}], 0)], [], [], logo_url=url)
+        check("the email shows the logo, with the organization's name as its alternative text", f'src="{url}"' in body and 'alt="Logo Org"' in body)
+        digest.remove_email_logo("zz-logo-check")
+        check("removing it goes back to the name", digest.email_logo_url("zz-logo-check") == "")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
 
 def rec(pmid, title, **kw):
     return {"pmid": pmid, "doi": kw.pop("doi", f"10.1/{pmid}"), "title": title, "authors": ["Ada Lovelace"], "journal": "J Test", "year": 2026,

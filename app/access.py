@@ -18,7 +18,7 @@ ADMIN_ANY_PATHS = {"/logo-colors", "/guide-colors", "/pull-colors"}
 
 def classify(path):
     """(level, organization folder or None)."""
-    if path in PUBLIC_PATHS or path.startswith(("/static/", "/invite/", "/signin/", "/legal/")):
+    if path in PUBLIC_PATHS or path.startswith(("/static/", "/invite/", "/signin/", "/legal/", "/email-logo/")):     # email-logo: signed, unguessable addresses
         return "public", None
     m = ORG.match(path)
     if m:

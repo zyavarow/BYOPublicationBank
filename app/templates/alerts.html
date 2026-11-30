@@ -97,6 +97,22 @@
     <button class="btn small line" type="submit"{% if not mail_ok %} disabled{% endif %}>Send me a test email</button>
     <span class="hint">A sample digest goes to your own address ({{ request.state.user.email }}). Nothing else changes.</span>
   </form>
+  <div class="mt-s" id="emailLogoBox">
+    <div class="lab">Logo in emails</div>
+    {% if has_email_logo_file %}
+      {% if email_logo %}<img src="{{ email_logo }}" alt="{{ org.name }}" style="height:48px;width:auto;max-width:240px;display:block;margin:.5rem 0">{% endif %}
+      <div class="hint">Emails show this logo at the top{% if not email_logo %} once the site's web address (PUBBANK_BASE_URL) is set{% endif %}.
+        {% if not (org.logo == 'logo.png' and not logo_is_svg) %}<form method="post" action="/org/{{ org.folder }}/alerts/email-logo/remove" class="inline"><button class="linkbtn" type="submit">Remove</button></form>{% endif %}</div>
+    {% elif logo_is_svg %}
+      <div class="hint">Your logo is an SVG file, which email programs such as Gmail and Outlook don't show. Make a PNG copy for emails (it's done in your browser, in a second), or upload your own PNG.</div>
+      <div class="web-row center"><button type="button" class="btn small line" id="makeEmailLogo">Make the email version of our logo</button><span class="hint" id="makeEmailLogoNote"></span></div>
+    {% else %}
+      <div class="hint">No logo yet, so emails show the organization's name. Add a logo in Setup, step 1, or upload a PNG here.</div>
+    {% endif %}
+    <form method="post" action="/org/{{ org.folder }}/alerts/email-logo" enctype="multipart/form-data" class="inline">
+      <label class="linkbtn upload">Upload a PNG for emails<input type="file" name="file" accept=".png,image/png" onchange="this.form.submit()" hidden></label>
+    </form>
+  </div>
   {% if st.last_digest_at %}<div class="hint">Last digest {{ digest_last }}: {{ st.last_digest_status }}</div>{% elif st.last_digest_status %}<div class="hint warn-text">{{ st.last_digest_status }}</div>{% endif %}
 </section>
 
@@ -166,6 +182,26 @@
     $("formTitle").textContent = "Edit search"; $("cancelEdit").hidden = false; $("formSec").scrollIntoView({ behavior: "smooth" });
   });
   $("cancelEdit").addEventListener("click", reset);
+  // turn an SVG logo into a PNG for emails, in the browser (no extra software on the server)
+  const mk = $("makeEmailLogo");
+  if (mk) mk.addEventListener("click", () => {
+    const note = $("makeEmailLogoNote"); note.textContent = "Making the PNG…";
+    const img = new Image();
+    img.onload = () => {
+      let w = img.naturalWidth || 600, h = img.naturalHeight || 200;
+      const scale = Math.min(600 / w, 200 / h, 4); w = Math.round(w * scale); h = Math.round(h * scale);
+      const c = document.createElement("canvas"); c.width = w; c.height = h;
+      c.getContext("2d").drawImage(img, 0, 0, w, h);
+      c.toBlob(async (blob) => {
+        if (!blob) { note.textContent = "Your browser could not convert the logo. Upload a PNG instead."; return; }
+        const fd = new FormData(); fd.append("file", blob, "email-logo.png");
+        const r = await fetch(`/org/${folder}/alerts/email-logo`, { method: "POST", body: fd });
+        window.location = r.url;
+      }, "image/png");
+    };
+    img.onerror = () => { note.textContent = "The logo could not be loaded. Upload a PNG instead."; };
+    img.src = `/org/${folder}/logo?v=${Date.now()}`;
+  });
   // time zone: show the free-text box for "Other", and offer the browser's own time zone
   const tzSel = $("d_tz"), tzOther = $("tzOtherBox");
   tzSel.addEventListener("change", () => { tzOther.hidden = tzSel.value !== "other"; });

@@ -360,6 +360,7 @@ async def save_step1(request: Request, folder: str, name: str = Form(...), descr
             problems.append(err)
         else:
             cfg["logo"] = f"logo.{ext}"
+            (d / "email-logo.png").unlink(missing_ok=True)        # the email copy was made from the old logo
             for other in ("png", "svg"):
                 if other != ext:
                     (d / f"logo.{other}").unlink(missing_ok=True)

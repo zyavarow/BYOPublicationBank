@@ -28,12 +28,26 @@ ROUGH_COST = 0.05                         # held against the daily limit before 
 KINDS = {"outreach": "Author outreach", "newsletter": "Newsletter", "social": "Social posts"}
 DEFAULT_PURPOSES = [{"key": "full_text", "label": "Request the full text"}, {"key": "speak", "label": "Invite them to speak"},
                     {"key": "conversation", "label": "Offer a conversation"}, {"key": "resources", "label": "Share our resources"}]
-PLATFORMS = {   # name, length limit (characters), note for the writer
-    "linkedin": ("LinkedIn", 3000, "Professional tone; a short hook first; up to 3 hashtags at the end."),
-    "bluesky": ("Bluesky", 300, "Must fit in 300 characters including any link; at most 1-2 hashtags."),
-    "x": ("X", 280, "Must fit in 280 characters including any link (a link counts as 23 characters); at most 1-2 hashtags."),
-    "facebook": ("Facebook", 2000, "Warm, community tone; can be a few short paragraphs."),
-    "instagram": ("Instagram", 2200, "This is the caption for an image post (links are not clickable on Instagram, so say 'link in bio'); hashtags at the end."),
+PLATFORMS = {   # name, hard length limit (characters), how posts that do well on this platform are usually written
+    "linkedin": ("LinkedIn", 3000,
+                 "Aim for about 120-250 words. The first one or two lines are all most people see before 'see more' (about 200 characters), so open "
+                 "with the most interesting finding or why it matters, not with 'We are pleased to share'. Short paragraphs of 1-2 sentences separated "
+                 "by blank lines; a short list is fine. Professional but human. End with a question or clear next step, then the link, then 3-5 "
+                 "relevant hashtags. Tag researchers or institutions only as [@placeholders]."),
+    "bluesky": ("Bluesky", 300,
+                "Must fit in 300 characters INCLUDING the link. One clear, specific point in conversational language; no hashtag stuffing "
+                "(0-2 at most). Put the link last."),
+    "x": ("X", 280,
+          "Must fit in 280 characters, counting the link as 23 characters. Lead with the finding in plain words; one idea only; 1-2 hashtags at "
+          "most; link last."),
+    "facebook": ("Facebook", 2000,
+                 "Aim for about 60-150 words, warm community tone written for families as well as clinicians. Short paragraphs; end with an "
+                 "invitation to comment or share, then the link. Hashtags are optional (0-2); one or two emojis at most if they fit the voice."),
+    "instagram": ("Instagram", 2200,
+                  "This is the CAPTION for an image or carousel post. Only the first line (about 125 characters) shows before 'more', so make it a "
+                  "strong hook. Short lines with line breaks, plain and warm; a few emojis are acceptable if they fit the voice. Links are not "
+                  "clickable in captions, so say 'Link in bio' instead of pasting the URL. End with 5-10 relevant hashtags written in CamelCase "
+                  "(for example #RareDisease #DADA2) so screen readers can read them. Also fill in 'visual': Instagram needs an image."),
 }
 
 
@@ -316,7 +330,10 @@ class Newsletter(BaseModel):
 
 class Post(BaseModel):
     platform: str = Field(description="One of the platform keys requested.")
-    text: str = Field(description="The post text, ready to paste.")
+    text: str = Field(description="The post text, ready to paste, using line breaks the way people post on this platform.")
+    visual: str = Field(default="", description="For Instagram (required) and optionally others: a short suggestion for the image, or the text of "
+                                                "3-5 carousel slides, plus one line of alt text for screen readers. No medical images or patient photos. "
+                                                "Empty if not needed.")
 
 
 class SocialPosts(BaseModel):
@@ -339,8 +356,11 @@ KIND_INSTRUCTIONS = {
     "newsletter": ("Write a newsletter section about new research added to the organization's library. Explain each paper in plain language "
                    "(what was studied, the main finding, why it matters to the community), group related papers, and end each item with its link. "
                    "Lead with what matters most to patients and families."),
-    "social": ("Write one social media post for each platform requested, about the research below. Plain language, accurate, no hype or claims of cures; "
-               "include the paper's link where the platform allows it. Respect each platform's length limit strictly."),
+    "social": ("Write one social media post for each platform requested, about the research below. Each post should be written natively for its "
+               "platform (follow the notes given for each one), not the same text cut to length. What makes these posts work: a specific, "
+               "concrete finding in plain words; why it matters to people living with the condition; one clear call to action; and a human voice. "
+               "Stay accurate: no hype, no 'breakthrough' or 'cure' language, and say 'early research' or 'in mice / in cells' when that is what "
+               "the study was. Include the paper's link where the platform allows it. Respect each platform's length limit strictly."),
 }
 PURPOSE_HINTS = {
     "full_text": "Ask, politely, whether they could share a copy of the paper for the organization's private research library, which is not shared publicly.",

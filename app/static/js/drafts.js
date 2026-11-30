@@ -113,6 +113,7 @@
     for (const p of r.posts || []) {
       const count = el("span", p.over ? "hint warn-text" : "hint", `${p.chars} / ${p.limit} characters${p.over ? " (too long: ask for a shorter version)" : ""}`);
       body.appendChild(block(p.label || p.platform, p.text, { extra: count }));
+      if (p.visual) body.appendChild(block(`Image idea for ${p.label || p.platform}`, p.visual));
     }
     $("r-notes").textContent = r.notes ? "Check before sending: " + r.notes : "";
     $("r-revs").textContent = d.revisions.length ? "Changes asked for so far: " + d.revisions.join(" · ") : "";

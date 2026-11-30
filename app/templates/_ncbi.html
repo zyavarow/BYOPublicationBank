@@ -1,8 +1,8 @@
 {# The organization's own contact address for PubMed. Needs: org, ncbi (from ncbi.status), back ("alerts" or "step2"). #}
 <div class="inputbox" id="ncbiBox">
-  <label class="lab">PubMed contact email{% if not ncbi.email %} <span class="tag warn">Required</span>{% endif %}</label>
-  <p class="plain" style="margin-bottom:1.25rem">PubMed asks every organization that uses it to give a contact email and may write to that address or slow requests down if too many are made. Please enter an email address.{% if ncbi.email %} <strong>Currently using {{ ncbi.email }}.</strong>{% endif %}</p>
-  <form method="post" action="/org/{{ org.folder }}/ncbi" class="stack">
+  <label class="lab">PubMed contact email <span class="tag warn" id="ncbiReq"{% if ncbi.email %} hidden{% endif %}>Required</span></label>
+  <p class="plain" style="margin-bottom:1.25rem">PubMed asks every organization that uses it to give a contact email and may write to that address or slow requests down if too many are made. Please enter an email address. <strong id="ncbiCurrent">{% if ncbi.email %}Currently using {{ ncbi.email }}.{% endif %}</strong></p>
+  <form method="post" action="/org/{{ org.folder }}/ncbi" class="stack" id="ncbiForm">
     <input type="hidden" name="back" value="{{ back }}">
     <div class="web-row end">
       <div class="g2"><label class="lab" for="ncbiEmail">Contact email</label><input type="email" id="ncbiEmail" name="email" value="{{ ncbi.email }}" maxlength="200"></div>
@@ -17,10 +17,11 @@
         <button class="btn small" type="submit">Save key</button>
       </div>
       <div class="hint" id="ncbiKeyAdded" hidden role="status">Key added. Press Save key to keep it.</div>
-      {% if ncbi.key_last4 %}<label class="check"><input type="checkbox" name="remove_key" value="yes"> Remove the saved key</label>{% endif %}
+      <label class="check" id="ncbiRemoveRow"{% if not ncbi.key_last4 %} hidden{% endif %}><input type="checkbox" name="remove_key" value="yes" id="ncbiRemove"> Remove the saved key</label>
       {% if ncbi.key_unreadable %}<div class="hint warn-text">A key was saved but can no longer be read (the installation's encryption secret changed). Enter it again.</div>{% endif %}
       <div class="mt-s"><button type="button" class="linkbtn" id="ncbiHelpBtn">Click here for how to get your NCBI API key</button></div>
     </div>
+    <div class="flash" id="ncbiMsg" hidden role="status"></div>
   </form>
 </div>
 
@@ -48,6 +49,39 @@
     const v = inner.value.trim();
     if (!v) return;
     main.value = v; inner.value = ""; note.hidden = false; main.focus();
+  });
+})();
+// Save the email/key in place, without reloading the page, so anything typed elsewhere (such as a pasted PubMed ID list) stays put.
+(function () {
+  const form = document.getElementById("ncbiForm");
+  if (!(form && window.fetch)) return;
+  const $ = (id) => document.getElementById(id);
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const buttons = form.querySelectorAll("button[type=submit]");
+    buttons.forEach((b) => (b.disabled = true));
+    const msg = $("ncbiMsg");
+    msg.hidden = false; msg.className = "flash"; msg.textContent = "Saving…";
+    try {
+      const r = await fetch(form.action, { method: "POST", body: new URLSearchParams(new FormData(form)), headers: { "X-Requested-With": "fetch" } });
+      const d = await r.json().catch(() => ({ message: "Something went wrong. Please try again." }));
+      msg.className = "flash" + (r.ok ? "" : " err");
+      msg.setAttribute("role", r.ok ? "status" : "alert");
+      msg.textContent = d.message;
+      if (r.ok) {
+        $("ncbiEmail").value = d.email;
+        $("ncbiCurrent").textContent = d.email ? `Currently using ${d.email}.` : "";
+        $("ncbiReq").hidden = !!d.email;
+        $("ncbiKey").value = "";
+        $("ncbiKey").placeholder = d.key_last4 ? `Saved, ending ${d.key_last4}. Leave blank to keep it.` : "";
+        $("ncbiKeyAdded").hidden = true;
+        $("ncbiRemove").checked = false;
+        $("ncbiRemoveRow").hidden = !d.key_last4;
+      }
+    } catch (err) {
+      msg.className = "flash err"; msg.textContent = "Could not reach the server. Please try again.";
+    }
+    buttons.forEach((b) => (b.disabled = false));
   });
 })();
 </script>

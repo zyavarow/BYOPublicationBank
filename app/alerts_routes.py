@@ -200,14 +200,20 @@ def register(app, page, org_or_404, org_id):
         return _back(folder, msg=f"Trying again for {n} paper{'' if n == 1 else 's'}.")
 
     @app.post("/org/{folder}/ncbi")
-    def ncbi_save(folder: str, email: str = Form(""), key: str = Form(""), remove_key: str = Form(""), back: str = Form("alerts")):
-        """The organization's own contact email (and optional API key) for PubMed requests. Shown on the New papers page and on setup step 2."""
+    def ncbi_save(request: Request, folder: str, email: str = Form(""), key: str = Form(""), remove_key: str = Form(""), back: str = Form("alerts")):
+        """The organization's own contact email (and optional API key) for PubMed requests. Shown on the New papers page and on setup step 2.
+        The page saves this in place (no reload, so other boxes keep what was typed) and gets JSON back; a plain form post still redirects."""
         org = org_or_404(folder)
         if org is None:
             return HTMLResponse("Unknown organization", status_code=404)
         with connect() as conn:
             oid = org_id(conn, org)
         ok, msg = ncbi.save(oid, email, key, remove_key == "yes")
+        if request.headers.get("x-requested-with") == "fetch":
+            with connect() as conn:
+                st = ncbi.status(conn, oid)
+            return JSONResponse({"ok": ok, "message": msg, "email": st["email"] or "", "key_last4": st["key_last4"]},
+                                status_code=200 if ok else 400)
         dest = f"/org/{folder}/step/2" if back == "step2" else f"/org/{folder}/alerts"
         from urllib.parse import quote_plus
         return RedirectResponse(f"{dest}?{'msg' if ok else 'err'}={quote_plus(msg)}", status_code=303)

@@ -54,6 +54,42 @@ def register(app, page):
             conn.commit()
         return RedirectResponse(nxt, status_code=303)
 
+    # ------------------------------------------------------------------------------------------ an updated Organization Agreement (the organization's admins)
+    def _agreement_ctx(conn, folder):
+        doc = terms.current("organization_agreement")
+        before = terms.org_earlier_version(conn, folder)
+        return {"doc": doc, "updated": before is not None, "before": before, "org_name": orgs.load(folder)["name"]}
+
+    @app.get("/org/{folder}/agreement", response_class=HTMLResponse)
+    def org_agreement(request: Request, folder: str, next: str = ""):
+        if not orgs.valid_folder(folder):
+            return HTMLResponse("Unknown organization", status_code=404)
+        nxt = _safe_next(next) if next else f"/org/{folder}/workspace"
+        with connect() as conn:
+            if not terms.org_agreement_due(conn, folder):
+                return RedirectResponse(nxt, status_code=303)
+            ctx = _agreement_ctx(conn, folder)
+        return page(request, "terms.html", err="", action=f"/org/{folder}/agreement/accept", hidden={"next": nxt}, button="Agree and continue", cancel=None, **ctx)
+
+    @app.post("/org/{folder}/agreement/accept")
+    def org_agreement_accept(request: Request, folder: str, agree: str = Form(""), version: str = Form(""), next: str = Form("")):
+        if not orgs.valid_folder(folder):
+            return HTMLResponse("Unknown organization", status_code=404)
+        user = request.state.user
+        nxt = _safe_next(next) if next else f"/org/{folder}/workspace"
+        with connect() as conn:
+            if not terms.org_agreement_due(conn, folder):
+                return RedirectResponse(nxt, status_code=303)
+            current = terms.current("organization_agreement")
+            if agree != "on" or version != current["version"]:
+                msg = "Please tick the box to continue." if agree != "on" else "The agreement was just updated. Please read the new version and agree again."
+                return page(request, "terms.html", status_code=400, err=msg, action=f"/org/{folder}/agreement/accept", hidden={"next": nxt}, button="Agree and continue",
+                            cancel=None, **_agreement_ctx(conn, folder))
+            terms.record(conn, user, "organization_agreement", folder, terms.org_id_for(conn, orgs.load(folder).get("db_slug")))
+            auth.audit(conn, user["id"], "terms_accepted", f"organization_agreement {current['version']} for {folder}")
+            conn.commit()
+        return RedirectResponse(nxt, status_code=303)
+
     @app.get("/admin/terms-acceptances.csv")
     def acceptances_csv(request: Request):
         """Every acceptance on record (installation owner only: this address is not in the access table, so it defaults to owner-only)."""

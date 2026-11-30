@@ -4,11 +4,12 @@
 {% block auth %}
 {% if updated %}
 <h1 class="termh">We've updated our {{ doc.title }}</h1>
-<p class="tagline">Please read the new version ({{ doc.version }}) and agree to keep using the site. You last agreed to version {{ before }}.</p>
+{% if org_name %}<p class="tagline">Please read the new version ({{ doc.version }}) and agree on behalf of {{ org_name }} to keep managing its publication bank. {{ org_name }} last agreed to version {{ before }}. One administrator's agreement covers the organization.</p>
+{% else %}<p class="tagline">Please read the new version ({{ doc.version }}) and agree to keep using the site. You last agreed to version {{ before }}.</p>{% endif %}
 {% if doc.changes %}<div class="flash" role="note"><strong>What changed:</strong> {{ doc.changes }}</div>{% endif %}
 {% else %}
 <h1 class="termh">{{ doc.title }}</h1>
-<p class="tagline">Please read this and agree before you continue.</p>
+<p class="tagline">{% if org_name %}Please read this and agree on behalf of {{ org_name }} before you continue managing its publication bank. One administrator's agreement covers the organization.{% else %}Please read this and agree before you continue.{% endif %}</p>
 {% endif %}
 {% if err %}<div class="flash err" role="alert">{{ err }}</div>{% endif %}
 <div class="docbox" tabindex="0" role="region" aria-label="{{ doc.title }}">{{ doc.html|safe }}</div>

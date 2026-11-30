@@ -96,6 +96,19 @@ def member_terms_due(conn, user_id):
     return not accepted(conn, user_id, "member_terms")
 
 
+def org_agreement_due(conn, folder):
+    """True when no admin of this organization has accepted the current Organization Agreement for it (one acceptance covers the organization)."""
+    return conn.execute("SELECT 1 FROM terms_acceptances WHERE doc = 'organization_agreement' AND version = %s AND org_folder = %s LIMIT 1",
+                        (current("organization_agreement")["version"], folder)).fetchone() is None
+
+
+def org_earlier_version(conn, folder):
+    """The Organization Agreement version this organization accepted before (the newest), or None."""
+    r = conn.execute("SELECT version FROM terms_acceptances WHERE doc = 'organization_agreement' AND org_folder = %s ORDER BY accepted_at DESC LIMIT 1",
+                     (folder,)).fetchone()
+    return r[0] if r else None
+
+
 def earlier_version(conn, user_id, key):
     """The version this person accepted before (the newest), or None if they never accepted this document."""
     r = conn.execute("SELECT version FROM terms_acceptances WHERE user_id = %s AND doc = %s ORDER BY accepted_at DESC LIMIT 1", (user_id, key)).fetchone()

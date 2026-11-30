@@ -134,6 +134,10 @@ def _gate(request):
             return RedirectResponse("/first-run", status_code=303) if wants_page else JSONResponse({"error": "Create the first account first."}, status_code=401)
         user = auth.user_for_token(conn, request.cookies.get(auth.COOKIE))
         terms_due = bool(user) and request.url.path not in terms.EXEMPT and terms.member_terms_due(conn, user["id"])
+        # an organization's admins accept a new Organization Agreement version before managing it again (members and the owner are not asked)
+        agreement_due = (bool(user) and not terms_due and folder and auth.role_in(user, folder) == "admin" and not user["is_super"]
+                         and not request.url.path.startswith(f"/org/{folder}/agreement") and request.url.path != f"/org/{folder}/logo"
+                         and terms.org_agreement_due(conn, folder))
         creator = level == "creator" and allowlist.may_create_banks(conn, user)
     if not user:
         if wants_page and request.method == "GET":
@@ -146,6 +150,11 @@ def _gate(request):
             nxt = request.url.path + ("?" + request.url.query if request.url.query else "")
             return RedirectResponse("/terms?next=" + quote_plus(nxt), status_code=303)
         return JSONResponse({"error": "Please open the site again and accept the Member Terms first.", "terms": True}, status_code=403)
+    if agreement_due:
+        if wants_page and request.method == "GET":
+            nxt = request.url.path + ("?" + request.url.query if request.url.query else "")
+            return RedirectResponse(f"/org/{folder}/agreement?next=" + quote_plus(nxt), status_code=303)
+        return JSONResponse({"error": "The Organization Agreement was updated. Please open the site again and accept it first.", "terms": True}, status_code=403)
     ok = {"any": True, "super": user["is_super"], "admin_any": auth.is_any_admin(user), "creator": creator,
           "member": auth.allows(user, folder, "member"), "reviewer": auth.allows(user, folder, "reviewer"), "admin": auth.allows(user, folder, "admin")}[level]
     if not ok:

@@ -30,7 +30,7 @@ DEFAULT_PURPOSES = [{"key": "full_text", "label": "Request the full text"}, {"ke
                     {"key": "conversation", "label": "Offer a conversation"}, {"key": "resources", "label": "Share our resources"}]
 PLATFORMS = {   # name, hard length limit (characters), how posts that do well on this platform are usually written
     "linkedin": ("LinkedIn", 3000,
-                 "Aim for about 120-250 words. The first one or two lines are all most people see before 'see more' (about 200 characters), so open "
+                 "Keep it concise, usually about 80-150 words. The first one or two lines are all most people see before 'see more' (about 200 characters), so open "
                  "with the most interesting finding or why it matters, not with 'We are pleased to share'. Short paragraphs of 1-2 sentences separated "
                  "by blank lines; a short list is fine. Professional but human. End with a question or clear next step, then the link, then 3-5 "
                  "relevant hashtags. Tag researchers or institutions only as [@placeholders]."),
@@ -41,10 +41,10 @@ PLATFORMS = {   # name, hard length limit (characters), how posts that do well o
           "Must fit in 280 characters, counting the link as 23 characters. Lead with the finding in plain words; one idea only; 1-2 hashtags at "
           "most; link last."),
     "facebook": ("Facebook", 2000,
-                 "Aim for about 60-150 words, warm community tone written for families as well as clinicians. Short paragraphs; end with an "
+                 "Keep it short, usually about 40-100 words, warm community tone written for families as well as clinicians. Short paragraphs; end with an "
                  "invitation to comment or share, then the link. Hashtags are optional (0-2); one or two emojis at most if they fit the voice."),
     "instagram": ("Instagram", 2200,
-                  "This is the CAPTION for an image or carousel post. Only the first line (about 125 characters) shows before 'more', so make it a "
+                  "This is the CAPTION for an image or carousel post; keep it fairly short (usually about 50-125 words), since the image carries the message. Only the first line (about 125 characters) shows before 'more', so make it a "
                   "strong hook. Short lines with line breaks, plain and warm; a few emojis are acceptable if they fit the voice. Links are not "
                   "clickable in captions, so say 'Link in bio' instead of pasting the URL. End with 5-10 relevant hashtags written in CamelCase "
                   "(for example #RareDisease #DADA2) so screen readers can read them. Also fill in 'visual': Instagram needs an image."),
@@ -360,7 +360,7 @@ KIND_INSTRUCTIONS = {
                "platform (follow the notes given for each one), not the same text cut to length. What makes these posts work: a specific, "
                "concrete finding in plain words; why it matters to people living with the condition; one clear call to action; and a human voice. "
                "Stay accurate: no hype, no 'breakthrough' or 'cure' language, and say 'early research' or 'in mice / in cells' when that is what "
-               "the study was. Include the paper's link where the platform allows it. Respect each platform's length limit strictly."),
+               "the study was. Include the paper's link where the platform allows it. Be concise: the character limits are ceilings, not targets, so write the shortest post that does the job well, and never go over a platform's limit."),
 }
 PURPOSE_HINTS = {
     "full_text": "Ask, politely, whether they could share a copy of the paper for the organization's private research library, which is not shared publicly.",

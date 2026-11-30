@@ -38,6 +38,13 @@ strong { font-weight: 600; }
 .topbar .right { display: flex; align-items: center; gap: 22px; flex-wrap: wrap; }
 .topbar .exit, .nav a { font-family: var(--mono); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--ink); font-weight: 400; }
 .topbar .exit:hover, .nav a:hover { text-decoration: underline; }
+.topbar .barleft { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; min-width: 0; }
+.orgshome { display: inline-flex; align-items: center; gap: 7px; font-family: var(--mono); font-size: 12px; text-transform: uppercase; letter-spacing: .04em;
+  color: var(--ink); border: 1px solid var(--ink); padding: 7px 11px 6px; line-height: 1; white-space: nowrap; }
+.orgshome:hover { background: var(--ink); color: var(--bg); text-decoration: none; }
+.orgshome svg { flex: none; margin-top: -1px; }
+.crumbsep { color: var(--faint); font-size: 20px; line-height: 1; }
+@media (max-width: 600px) { .crumbsep { display: none; } .topbar .barleft { gap: 10px; } }
 .topbar .exit.on, .nav a.on { text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 2px; text-decoration-color: var(--primary); }
 .pill { font-family: var(--mono); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--accent-text); background: var(--accent-bg); padding: 4px 10px; }
 .page { max-width: 1240px; margin: 0 auto; padding: 32px 40px 64px; }

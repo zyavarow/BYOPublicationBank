@@ -66,6 +66,9 @@ def _static_v(path):
 templates.env.globals["static_v"] = _static_v
 templates.env.globals["can_admin"] = lambda user, folder: auth.allows(user, folder, "admin")
 templates.env.globals["can_review"] = lambda user, folder: auth.allows(user, folder, "reviewer")
+# the "Organizations" button in the top bar: hidden only for a member of a single organization, whom the home page sends straight back to it
+templates.env.globals["show_orgs_link"] = lambda user: bool(user) and (
+    user["is_super"] or not (len(user["orgs"]) == 1 and next(iter(user["orgs"].values())) == "member"))
 templates.env.globals["login_mode"] = auth.login_mode           # password, both or link: templates show the matching sign-in controls
 templates.env.globals["test_env"] = os.environ.get("PUBBANK_ENV", "").strip().lower() == "test"      # shows the TEST ENVIRONMENT bar on every page
 templates.env.globals["money"] = lambda v: "under 1 cent" if v < 0.01 else f"${v:.2f}"

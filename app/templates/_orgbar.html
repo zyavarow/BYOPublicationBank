@@ -1,9 +1,13 @@
-{# The organization header shared by the workspace, Admin and People: logo, name, and the links this person may use. `active` is ask / admin / people. #}
+{# The organization header shared by every page inside an organization (Ask, Admin, New papers, Drafts, People, and the setup steps): the Organizations
+   button, then logo and name (both go to this organization's Ask page), and the links this person may use. `active` is ask / admin / alerts / drafts / people / review / setup. #}
 {% macro orgbar(org, active, sub) %}
 <header class="topbar wshead">
-  <a class="wsbrand" href="/org/{{ org.folder }}/workspace">
+  <div class="barleft">
+  {% if show_orgs_link(request.state.user) %}{% include "_orgs_link.html" %}<span class="crumbsep" aria-hidden="true">›</span>{% endif %}
+  <a class="wsbrand" href="/org/{{ org.folder }}/workspace" title="{{ org.name }}: Ask the library">
     <span class="avatar">{% if org.logo %}<img src="/org/{{ org.folder }}/logo?v={{ org.logo }}" alt="">{% else %}{{ org.initials }}{% endif %}</span>
     <span><span class="wsname">{{ org.name }}</span><span class="wssub mono">{{ sub }}</span></span></a>
+  </div>
   <nav class="right" aria-label="Organization">
     <span class="betabadge">Beta</span>
     <a class="exit {{ 'on' if active == 'ask' }}" href="/org/{{ org.folder }}/workspace"{% if active == 'ask' %} aria-current="page"{% endif %}>{{ 'Ask' if active == 'ask' else 'Workspace' }}</a>
@@ -12,7 +16,7 @@
     <a class="exit {{ 'on' if active == 'alerts' }}" href="/org/{{ org.folder }}/alerts"{% if active == 'alerts' %} aria-current="page"{% endif %}>New papers</a>
     <a class="exit {{ 'on' if active == 'drafts' }}" href="/org/{{ org.folder }}/drafts"{% if active == 'drafts' %} aria-current="page"{% endif %}>Drafts</a>
     <a class="exit {{ 'on' if active == 'people' }}" href="/org/{{ org.folder }}/people"{% if active == 'people' %} aria-current="page"{% endif %}>People</a>
-    <a class="exit" href="/org/{{ org.folder }}/step/1">Setup</a>
+    <a class="exit {{ 'on' if active == 'setup' }}" href="/org/{{ org.folder }}/step/1"{% if active == 'setup' %} aria-current="page"{% endif %}>Setup</a>
     {% elif can_review(request.state.user, org.folder) %}
     <a class="exit {{ 'on' if active == 'review' }}" href="/org/{{ org.folder }}/alerts/review"{% if active == 'review' %} aria-current="page"{% endif %}>Review papers</a>
     <a class="exit {{ 'on' if active == 'drafts' }}" href="/org/{{ org.folder }}/drafts"{% if active == 'drafts' %} aria-current="page"{% endif %}>Drafts</a>

@@ -105,7 +105,8 @@
     body.textContent = "";
     $("result").hidden = false;
     $("r-title").textContent = { outreach: "Email draft", newsletter: "Newsletter draft", social: "Social posts" }[d.kind];
-    $("r-meta").textContent = `${d.by ? d.by + " · " : ""}cost so far ${d.cost < 0.01 ? "under 1 cent" : "$" + d.cost.toFixed(2)}`;
+    const used = d.request.skill ? `written with your skill "${d.request.skill}"` : "built-in instructions (no skill uploaded for this)";
+    $("r-meta").textContent = `${used} · ${d.by ? d.by + " · " : ""}cost so far ${d.cost < 0.01 ? "under 1 cent" : "$" + d.cost.toFixed(2)}`;
     if (d.kind === "outreach" && d.request.author_email) body.appendChild(block("To", d.request.author_name ? `${d.request.author_name} <${d.request.author_email}>` : d.request.author_email));
     if (r.subject) body.appendChild(block("Subject", r.subject));
     if (r.body) body.appendChild(block(d.kind === "outreach" ? "Email" : "Text", r.body));

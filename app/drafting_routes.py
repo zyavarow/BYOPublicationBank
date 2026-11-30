@@ -102,7 +102,7 @@ def register(app, page, org_or_404, org_id):
             if problem:
                 return JSONResponse({"error": problem}, status_code=429)
             try:
-                return {"draft": drafting.revise(conn, apikey.client(folder), oid, request.state.user["id"], draft_id, instruction)}
+                return {"draft": drafting.revise(conn, apikey.client(folder), org, oid, request.state.user["id"], draft_id, instruction)}
             except ValueError as e:
                 return JSONResponse({"error": str(e)}, status_code=400)
             except Exception as e:                  # noqa: BLE001

@@ -475,22 +475,31 @@ def create(conn, client, org, org_id, user_id, kind, request):
     return get(conn, org_id, draft_id)
 
 
-def revise(conn, client, org_id, user_id, draft_id, instruction):
+def revise(conn, client, org, org_id, user_id, draft_id, instruction):
+    """Revise a draft by chat. The instructions are rebuilt each time with the organization's CURRENT skill, so a skill uploaded or
+    replaced after the draft was started is used from the next revision on (the AI is told its instructions changed)."""
     d = conn.execute("SELECT kind, request, messages FROM drafts WHERE id = %s AND org_id = %s", (draft_id, org_id)).fetchone()
     if not d:
         raise ValueError("That draft was not found.")
-    kind, request, messages = d[0], d[1], list(d[2] or [])
+    kind, request, messages = d[0], dict(d[1] or {}), list(d[2] or [])
     instruction = (instruction or "").strip()[:1500]
     if not instruction:
         raise ValueError("Say what to change.")
     if sum(1 for m in messages if m["role"] == "user") >= 16:
         raise ValueError("This draft has been revised many times. Start a new draft to keep things clear.")
-    messages.append({"role": "user", "content": "Revise the draft: " + instruction + "\nReturn the complete revised draft."})
-    result, usage = _call(client, request["system"], [{"role": m["role"], "content": m["content"]} for m in messages], kind)
+    skill = skill_for(conn, org_id, kind, request.get("purpose", "") if kind == "outreach" else "")
+    system = system_prompt(org, kind, request.get("purpose_label", ""), request.get("purpose", ""), skill)
+    changed = (skill["name"] if skill else "") != request.get("skill", "") or system != request.get("system")
+    note = ("\n(The organization's instructions above were just updated" + (f" to its skill \"{skill['name']}\"" if skill else "") +
+            ". Follow them now, for voice, structure, length and sign-off.)") if changed else ""
+    messages.append({"role": "user", "content": "Revise the draft: " + instruction + note + "\nReturn the complete revised draft."})
+    result, usage = _call(client, system, [{"role": m["role"], "content": m["content"]} for m in messages], kind)
     if kind == "social":
         check_lengths(result, request.get("platforms", []))
     messages.append({"role": "assistant", "content": json.dumps(result)})
-    conn.execute("UPDATE drafts SET result = %s, messages = %s, updated_at = now() WHERE id = %s", (Jsonb(result), Jsonb(messages), draft_id))
+    request.update(system=system, skill=skill["name"] if skill else "")
+    conn.execute("UPDATE drafts SET result = %s, messages = %s, request = %s, updated_at = now() WHERE id = %s",
+                 (Jsonb(result), Jsonb(messages), Jsonb(request), draft_id))
     _record(conn, org_id, draft_id, user_id, usage)
     conn.commit()
     return get(conn, org_id, draft_id)
@@ -503,7 +512,7 @@ def get(conn, org_id, draft_id):
     if not r:
         return None
     req = {k: v for k, v in (r[4] or {}).items() if k != "system"}
-    revisions = [m["content"].replace("Revise the draft: ", "").replace("\nReturn the complete revised draft.", "") for m in (r[6] or [])[2:] if m["role"] == "user"]
+    revisions = [m["content"].replace("Revise the draft: ", "").split("\n")[0] for m in (r[6] or [])[2:] if m["role"] == "user"]
     return {"id": r[0], "kind": r[1], "purpose": r[2], "paper_id": r[3], "request": req, "result": r[5], "revisions": revisions,
             "created": r[7].isoformat(), "updated": r[8].isoformat(), "by": r[9], "cost": float(r[10])}
 

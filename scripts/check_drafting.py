@@ -146,13 +146,27 @@ def part2():
         check("the cost is recorded and counts toward the daily limit shared with questions", abs(ask.spent_today(conn, oid) - spent0 - cost1) < 1e-6 and abs(d["cost"] - cost1) < 1e-6)
         check("the saved draft does not expose the internal instructions", "system" not in d["request"])
 
-        d2 = drafting.revise(conn, client, oid, None, d["id"], "Make it shorter")
+        d2 = drafting.revise(conn, client, org, oid, None, d["id"], "Make it shorter")
         rev = client.calls[-1]
         check("a revision sends the whole conversation and the same instructions", rev["system"] == sent["system"] and len(rev["messages"]) == 3
-              and "Make it shorter" in rev["messages"][2]["content"])
+              and "Make it shorter" in rev["messages"][2]["content"] and "just updated" not in rev["messages"][2]["content"])
         check("the revised draft replaces the old one and the change is listed", d2["result"]["subject"] == "About your paper (version 2)" and d2["revisions"] == ["Make it shorter"])
+        check("the draft says which skill it was written with", d2["request"]["skill"] == "speaker-invite-v2")
+
+        # a skill uploaded (or replaced) after a draft was started is used from the next revision on
+        d0 = drafting.create(conn, client, org, oid, None, "outreach", {"paper_id": pid, "purpose": "ask_about_a_registry_collaboration"})
+        check("a draft with no skill for its purpose says it used the built-in instructions", d0["request"]["skill"] == "")
+        drafting.save_skill(conn, oid, "outreach", "ask_about_a_registry_collaboration", "registry.md", "REGISTRY-SKILL-MARKER: mention our registry.", None)
+        d0b = drafting.revise(conn, client, org, oid, None, d0["id"], "Rewrite using our uploaded skill")
+        last = client.calls[-1]
+        check("a skill uploaded after the draft started reaches the AI on the next revision, and the AI is told it changed",
+              "REGISTRY-SKILL-MARKER" in last["system"] and "just updated" in last["messages"][-1]["content"] and d0b["request"]["skill"] == "registry")
+        check("the change note is not shown in the list of changes asked for", d0b["revisions"] == ["Rewrite using our uploaded skill"])
+        drafting.revise(conn, client, org, oid, None, d0["id"], "Even shorter")
+        check("...and later revisions keep using it without repeating the note", "REGISTRY-SKILL-MARKER" in client.calls[-1]["system"]
+              and "just updated" not in client.calls[-1]["messages"][-1]["content"])
         try:
-            drafting.revise(conn, client, oid, None, d["id"], "   ")
+            drafting.revise(conn, client, org, oid, None, d["id"], "   ")
             check("an empty revision request is refused", False)
         except ValueError:
             check("an empty revision request is refused", True)
@@ -176,7 +190,7 @@ def part2():
             check("social posts need at least one platform", True)
 
         check("the daily limit stops drafting when it would be passed", drafting.limit_problem(conn, oid, 0.01) != "" and drafting.limit_problem(conn, oid, 100) == "")
-        check("recent drafts are listed newest first", [r["kind"] for r in drafting.recent(conn, oid)][:3] == ["social", "newsletter", "outreach"])
+        check("recent drafts are listed newest first", [r["kind"] for r in drafting.recent(conn, oid)][:2] == ["social", "newsletter"])
         check("another organization cannot open these drafts", drafting.get(conn, oid + 99999, d["id"]) is None)
     finally:
         drafting.requests.get = real_requests_get

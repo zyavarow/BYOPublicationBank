@@ -10,6 +10,7 @@
   <p><strong>Members</strong> use the workspace and are told administrators can see their questions. A member can also be allowed to <em>review new papers</em> found by saved searches (approve or reject them), without being an administrator.</p>
 </div>
 {% if err %}<div class="flash err" role="alert">{{ err }}</div>{% endif %}
+{% if notice %}<div class="flash" role="status">{{ notice }}</div>{% endif %}
 {% if link %}
 <section class="sec linkready" role="status">
   <div class="mono free">Link ready</div>
@@ -23,9 +24,9 @@
   <form method="post" action="/org/{{ org.folder }}/people/invite" class="web-row end">
     <div class="g2"><label class="lab" for="email">Email</label><input type="email" id="email" name="email" required></div>
     <div class="g1"><label class="lab" for="role">Role</label><select id="role" name="role"><option value="member">Member</option><option value="admin">Administrator</option></select></div>
-    <button class="btn small" type="submit">Make invitation link</button>
+    <button class="btn small" type="submit">{{ 'Send invitation' if mail_ready else 'Make invitation link' }}</button>
   </form>
-  <div class="hint">You get a one-time link to send to them yourself; no email is sent.</div>
+  <div class="hint">{% if mail_ready %}We email them a one-time invitation link. If the email cannot be sent, you will be shown the link to send yourself.{% else %}You get a one-time link to send to them yourself; no email is sent.{% endif %}</div>
 </section>
 <section class="sec last">
   <div class="bankhead"><h2>Current people</h2><span class="summary"><strong>{{ rows|length }}</strong> {{ 'person' if rows|length == 1 else 'people' }}</span></div>

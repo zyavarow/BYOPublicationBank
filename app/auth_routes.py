@@ -384,7 +384,7 @@ def register(app, page):
         return RedirectResponse("/", status_code=303)
 
     # ------------------------------------------------------------------------------------------ people of one organization (admins)
-    def _people_page(request, folder, link="", link_note="", err="", status=200):
+    def _people_page(request, folder, link="", link_note="", err="", status=200, notice=""):
         org = orgs.load(folder)
         org["initials"] = orgs.initials(org["name"])
         with connect() as conn:
@@ -392,7 +392,12 @@ def register(app, page):
             admin = request.state.user
             for p in rows:
                 p["can_reset"] = p["id"] != admin["id"] and auth.can_reset(conn, admin, p["id"])
-        return page(request, "people.html", org=org, rows=rows, link=link, link_note=link_note, err=err, status_code=status)
+        return page(request, "people.html", org=org, rows=rows, link=link, link_note=link_note, err=err, notice=notice, mail_ready=mailer.configured(), status_code=status)
+
+    INVITE_MAIL = (
+        "Hello,\n\n{inviter} has invited you to join {org} on BYO Publication Bank as {role}.\n\n"
+        "Open this link to accept and set up your sign-in. It works once and expires in {days}:\n{url}\n\n"
+        "If you were not expecting this invitation, you can ignore this email: nothing happens unless you open the link.\n")
 
     @app.get("/org/{folder}/people", response_class=HTMLResponse)
     def people(request: Request, folder: str):
@@ -420,8 +425,28 @@ def register(app, page):
             token = auth.make_link(conn, e, folder, role, request.state.user["id"])
             auth.audit(conn, request.state.user["id"], "invite_created", f"{folder} {role} {e}")
             conn.commit()
+        role_word = "an administrator" if role == "admin" else "a member"
+        hours = auth.INVITE_HOURS
+        expires = f"{hours // 24} days" if hours % 24 == 0 and hours >= 48 else f"{hours} hours"
+        if mailer.configured():
+            # email the invitation; if that fails (not set up, address refused, Test site allowlist), fall back to a link the administrator sends by hand
+            try:
+                inviter = request.state.user["name"] or request.state.user["email"]
+                mailer.send(e, f"You are invited to {orgs.load(folder)['name']} on BYO Publication Bank",
+                            INVITE_MAIL.format(inviter=inviter, org=orgs.load(folder)["name"], role=role_word, days=expires, url=mailer.base_url(request) + "/invite/" + token))
+                with connect() as conn:
+                    auth.audit(conn, request.state.user["id"], "invite_emailed", f"{folder} {role} {e}")
+                    conn.commit()
+                return _people_page(request, folder, notice=f"Invitation emailed to {e} as {role_word}. The link in it works once and expires in {expires}. "
+                                                            f"To send it again, invite the same address again.")
+            except Exception as ex:      # noqa: BLE001
+                print(f"[mail] could not send an invitation: {type(ex).__name__}: {ex}", flush=True)
+                why = str(ex) if isinstance(ex, RuntimeError) else "the email service could not be reached"
+                url = mailer.base_url(request) + "/invite/" + token
+                return _people_page(request, folder, link=url, err=f"The invitation email to {e} could not be sent ({why}). Send them the link below yourself.",
+                                    link_note=f"Invitation for {e} ({'administrator' if role == 'admin' else 'member'}). The link works once and expires in {expires}.")
         url = str(request.base_url).rstrip("/") + "/invite/" + token
-        return _people_page(request, folder, link=url, link_note=f"Invitation for {e} ({'administrator' if role == 'admin' else 'member'}). The link works once and expires in {auth.INVITE_HOURS} hours.")
+        return _people_page(request, folder, link=url, link_note=f"Invitation for {e} ({'administrator' if role == 'admin' else 'member'}). The link works once and expires in {expires}.")
 
     @app.post("/org/{folder}/people/reset")
     def people_reset(request: Request, folder: str, user_id: int = Form(...)):

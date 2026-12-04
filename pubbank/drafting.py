@@ -179,7 +179,17 @@ def find_papers(conn, org_id, q, limit=15):
     return [{"id": r[0], "title": re.sub(r"<[^>]+>", "", r[1] or ""), "year": r[2], "pmid": r[3]} for r in rows]
 
 
-def papers_added(conn, org_id, d0, d1, limit=30):
+MAX_PAPERS = 12          # most papers one newsletter or set of posts may use (picked by hand or by period), to keep each draft to a few cents
+
+
+def recently_added(conn, org_id, limit=5):
+    """The newest papers in the library, for the Drafts page."""
+    return [{"id": r[0], "title": re.sub(r"<[^>]+>", "", r[1] or ""), "year": r[2], "added": r[3]} for r in conn.execute(
+        """SELECT id, coalesce(title, extracted_title, filename), year, created_at FROM papers WHERE org_id = %s AND in_bank
+           ORDER BY created_at DESC, id DESC LIMIT %s""", (org_id, limit))]
+
+
+def papers_added(conn, org_id, d0, d1, limit=MAX_PAPERS):
     ids = [r[0] for r in conn.execute("""SELECT id FROM papers WHERE org_id = %s AND in_bank AND created_at >= %s AND created_at < %s
                                           ORDER BY created_at DESC LIMIT %s""", (org_id, d0, d1 + timedelta(days=1), limit))]
     return [get_paper(conn, org_id, i) for i in ids]
@@ -451,7 +461,27 @@ def create(conn, client, org, org_id, user_id, kind, request):
     system = system_prompt(org, kind, purpose_label, request.get("purpose", ""), skill)
 
     user = []
-    if kind in ("outreach", "social") and request.get("paper_id"):
+    if kind in ("newsletter", "social") and request.get("paper_ids"):
+        try:
+            ids = list(dict.fromkeys(int(x) for x in request["paper_ids"]))
+        except (TypeError, ValueError):
+            raise ValueError("Choose the papers again.") from None
+        if len(ids) > MAX_PAPERS:
+            raise ValueError(f"Choose at most {MAX_PAPERS} papers.")
+        papers = [p for p in (get_paper(conn, org_id, i) for i in ids) if p]
+        if len(papers) != len(ids):
+            raise ValueError("One of the chosen papers was not found. Choose the papers again.")
+        ex = _extracted_lines(conn, org_id, ids)
+        if len(papers) == 1:
+            user.append("The paper:\n" + paper_block(papers[0], ex.get(papers[0]["id"])))
+        else:
+            user.append(f"The papers ({len(papers)}):\n\n" + "\n\n".join(paper_block(p, ex.get(p["id"]), i) for i, p in enumerate(papers, 1)))
+        request["paper_ids"] = ids
+        request["paper_count"] = len(papers)
+        request["paper_titles"] = [p["title"][:120] for p in papers]
+        if len(papers) == 1:
+            request["paper_id"] = ids[0]
+    elif kind in ("outreach", "social") and request.get("paper_id"):
         p = get_paper(conn, org_id, int(request["paper_id"]))
         if not p:
             raise ValueError("That paper was not found.")
@@ -543,7 +573,8 @@ def recent(conn, org_id, limit=30):
                              FROM drafts d LEFT JOIN users u ON u.id = d.created_by LEFT JOIN papers p ON p.id = d.paper_id
                              WHERE d.org_id = %s ORDER BY d.updated_at DESC LIMIT %s""", (org_id, limit)):
         req, res = r[2] or {}, r[3] or {}
-        about = r[6] or (f"papers added {req.get('from')} to {req.get('to')}" if req.get("from") else "")
+        n = len(req.get("paper_ids") or [])
+        about = r[6] or (f"{n} chosen papers" if n > 1 else "") or (f"papers added {req.get('from')} to {req.get('to')}" if req.get("from") else "")
         label = res.get("subject") or ", ".join(p.get("label", "") for p in res.get("posts", [])) or KINDS[r[1]]
         out.append({"id": r[0], "kind": r[1], "kind_label": KINDS[r[1]], "label": label[:90], "about": re.sub(r"<[^>]+>", "", about or "")[:90],
                     "purpose": req.get("purpose_label", ""), "when": r[4], "by": r[5]})

@@ -48,6 +48,21 @@ def part1():
     check("monthly clamps the day (Jan 31 -> Feb 28)", alerts.next_due("monthly", 8, "UTC", datetime(2027, 1, 31, 9, tzinfo=timezone.utc), now).date() == date(2027, 2, 28))
     check("a bad timezone name does not crash", alerts.next_due("daily", 8, "Not/AZone", None, now) is not None and not alerts.valid_tz("Not/AZone"))
     check("a run that is long overdue is due now, not skipped", alerts.next_due("weekly", 8, "UTC", datetime(2026, 1, 1, tzinfo=timezone.utc), now) < now)
+    # a set day of the week / month (Nov 22, 2026 is a Sunday; Wednesday = 2)
+    nd = lambda f, last, day: alerts.next_due(f, 8, "America/New_York", last, now, day=day)     # noqa: E731
+    check("weekly on Wednesdays, never run: the coming Wednesday", nd("weekly", None, 2) == datetime(2026, 11, 25, 8, tzinfo=ny))
+    check("weekly on Sundays, never run, 8 a.m. passed: next Sunday", nd("weekly", None, 6) == datetime(2026, 11, 29, 8, tzinfo=ny))
+    check("weekly on Wednesdays after a Wednesday run: a week later", nd("weekly", datetime(2026, 11, 25, 8, tzinfo=ny), 2) == datetime(2026, 12, 2, 8, tzinfo=ny))
+    check("weekly: day changed to Wednesday after a Sunday run: that Wednesday", nd("weekly", last, 2) == datetime(2026, 11, 25, 8, tzinfo=ny))
+    check("every 2 weeks on Wednesdays after a Wednesday run: two weeks later", nd("biweekly", datetime(2026, 11, 25, 8, tzinfo=ny), 2) == datetime(2026, 12, 9, 8, tzinfo=ny))
+    check("every 2 weeks: day changed, never sooner than 8 days", nd("biweekly", last, 2) == datetime(2026, 12, 2, 8, tzinfo=ny))
+    check("monthly on the 1st, never run: Dec 1", nd("monthly", None, 1) == datetime(2026, 12, 1, 8, tzinfo=ny))
+    check("monthly on the 1st after a Dec 1 run: Jan 1", nd("monthly", datetime(2026, 12, 1, 8, tzinfo=ny), 1) == datetime(2027, 1, 1, 8, tzinfo=ny))
+    check("monthly on the 28th works in February", nd("monthly", datetime(2027, 1, 28, 8, tzinfo=ny), 28) == datetime(2027, 2, 28, 8, tzinfo=ny))
+    check("daily ignores a day", nd("daily", last, 3) == datetime(2026, 11, 23, 8, tzinfo=ny))
+    check("no day set keeps the old rule", nd("weekly", last, None) == datetime(2026, 11, 29, 8, tzinfo=ny))
+    check("day labels", (alerts.day_label("weekly", 0), alerts.day_label("monthly", 22), alerts.day_label("daily", 3), alerts.day_label("monthly", None))
+          == ("on Mondays", "on the 22nd", "", ""))
 
     counts = {}
     start, today = date(2026, 1, 1), date(2026, 11, 22)

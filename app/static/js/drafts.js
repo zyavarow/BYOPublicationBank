@@ -1,4 +1,4 @@
-// Drafts page: pick a paper (or a period), ask the server for a draft, show it with copy buttons, and revise it by chat.
+// Drafts page: pick a paper (outreach), or several papers or a period (newsletter, social posts), ask the server for a draft, show it with copy buttons, and revise it by chat.
 (function () {
   const root = document.getElementById("draftRoot");
   if (!root) return;
@@ -7,7 +7,9 @@
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   let current = null;           // the draft on screen
   let kind = root.dataset.kind || "outreach";
-  const chosen = { o: null, s: null };
+  const chosen = { o: null };                   // author outreach: one paper
+  const many = { n: [], s: [] };                // newsletter and social posts: several papers ({id, title, year})
+  const MAX = parseInt(root.dataset.max || "12", 10);
 
   const showErr = (msg) => { const b = $("dErr"); b.textContent = msg || ""; b.hidden = !msg; if (msg) b.scrollIntoView({ behavior: "smooth", block: "center" }); };
   const busy = (on) => { $("working").hidden = !on; for (const b of document.querySelectorAll("#o-go,#n-go,#s-go,#r-go")) b.disabled = on; };
@@ -39,6 +41,38 @@
     if (prefix === "o") outreachPrep(d);
   }
 
+  // several papers (newsletter, social posts): a list with Remove buttons
+  function renderMany(prefix) {
+    const ul = $(prefix + "-chosen"), list = many[prefix];
+    ul.textContent = "";
+    list.forEach((p, i) => {
+      const li = el("li"), rm = el("button", "linkbtn", "Remove");
+      rm.type = "button";
+      rm.setAttribute("aria-label", "Remove " + p.title);
+      rm.addEventListener("click", () => { list.splice(i, 1); renderMany(prefix); });
+      li.appendChild(el("span", null, p.title + (p.year ? ` (${p.year})` : "")));
+      li.appendChild(rm);
+      ul.appendChild(li);
+    });
+    $(prefix + "-count").textContent = list.length ? `Chosen: ${list.length} of up to ${MAX}` : "Chosen: none yet";
+  }
+  function addPaper(prefix, p) {
+    showErr("");
+    const list = many[prefix];
+    if (list.some((x) => String(x.id) === String(p.id))) return;
+    if (list.length >= MAX) return showErr(`You can choose up to ${MAX} papers.`);
+    list.push({ id: p.id, title: p.title, year: p.year });
+    renderMany(prefix);
+    const src = document.querySelector(`input[name=${prefix}-src][value=paper]`);   // picking a paper means "papers I choose"
+    if (src && !src.checked) { src.checked = true; src.dispatchEvent(new Event("change")); }
+  }
+  async function addById(prefix, id) {
+    let d;
+    try { d = await (await fetch(`/org/${folder}/drafts/prepare`, { method: "POST", body: new URLSearchParams({ paper_id: id }) })).json(); } catch (e) { d = { error: "Could not load that paper." }; }
+    if (d.error) return showErr(d.error);
+    addPaper(prefix, d.paper);
+  }
+
   function picker(prefix) {
     const q = $(prefix + "-q"), list = $(prefix + "-list");
     let t = null;
@@ -49,7 +83,7 @@
       for (const p of d.papers || []) {
         const li = el("li"), b = el("button", "linkbtn", p.title + (p.year ? ` (${p.year})` : ""));
         b.type = "button";
-        b.addEventListener("click", () => choose(prefix, p.id));
+        b.addEventListener("click", () => (prefix === "o" ? choose(prefix, p.id) : addPaper(prefix, p)));
         li.appendChild(b); list.appendChild(li);
       }
       if (!(d.papers || []).length) list.appendChild(el("li", "hint", "No papers match."));
@@ -57,7 +91,15 @@
     q.addEventListener("input", () => { clearTimeout(t); t = setTimeout(run, 300); });
     q.addEventListener("focus", () => { if (!list.children.length) run(); });
   }
-  picker("o"); picker("s");
+  picker("o"); picker("n"); picker("s");
+
+  // "Recently added to the library": use the paper in whichever draft is open
+  for (const b of document.querySelectorAll(".newestPick")) b.addEventListener("click", () => {
+    const p = { id: b.dataset.id, title: b.dataset.title, year: b.dataset.year };
+    if (kind === "outreach") choose("o", p.id); else addPaper(kind === "newsletter" ? "n" : "s", p);
+    const panel = $("p-" + kind);
+    if (panel) panel.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
 
   function outreachPrep(d) {
     $("o-prep").hidden = false;
@@ -136,13 +178,21 @@
     if (!chosen.o) return showErr("Choose a paper first.");
     newDraft({ kind: "outreach", paper_id: chosen.o.id, purpose: $("o-purpose").value, author_name: $("o-name").value.trim(), author_email: $("o-email").value.trim(), notes: $("o-notes").value.trim() });
   });
-  $("n-go").addEventListener("click", () => newDraft({ kind: "newsletter", from: $("n-from").value, to: $("n-to").value, notes: $("n-notes").value.trim() }));
-  const srcPaper = () => document.querySelector("input[name=s-src]:checked").value === "paper";
-  for (const r of document.querySelectorAll("input[name=s-src]")) r.addEventListener("change", () => { $("s-paperbox").hidden = !srcPaper(); $("s-periodbox").hidden = srcPaper(); });
+  const byHand = (prefix) => document.querySelector(`input[name=${prefix}-src]:checked`).value === "paper";
+  for (const prefix of ["n", "s"]) {
+    for (const r of document.querySelectorAll(`input[name=${prefix}-src]`)) r.addEventListener("change", () => {
+      $(prefix + "-paperbox").hidden = !byHand(prefix); $(prefix + "-periodbox").hidden = byHand(prefix);
+    });
+  }
+  const source = (prefix) => (byHand(prefix) ? { paper_ids: many[prefix].map((p) => p.id) } : { from: $(prefix + "-from").value, to: $(prefix + "-to").value });
+  $("n-go").addEventListener("click", () => {
+    if (byHand("n") && !many.n.length) return showErr("Choose at least one paper first.");
+    newDraft(Object.assign({ kind: "newsletter", notes: $("n-notes").value.trim() }, source("n")));
+  });
   $("s-go").addEventListener("click", () => {
     const platforms = [...document.querySelectorAll(".s-plat:checked")].map((c) => c.value);
-    if (srcPaper() && !chosen.s) return showErr("Choose a paper first.");
-    newDraft(Object.assign({ kind: "social", platforms, notes: $("s-notes").value.trim() }, srcPaper() ? { paper_id: chosen.s.id } : { from: $("s-from").value, to: $("s-to").value }));
+    if (byHand("s") && !many.s.length) return showErr("Choose at least one paper first.");
+    newDraft(Object.assign({ kind: "social", platforms, notes: $("s-notes").value.trim() }, source("s")));
   });
   $("r-go").addEventListener("click", () => {
     if (!current) return;
@@ -157,5 +207,7 @@
   });
 
   // opened from a paper link (for example "Draft outreach" in Papers > Saved searches)
-  if (root.dataset.paper && root.dataset.paper !== "0") choose(kind === "social" ? "s" : "o", root.dataset.paper);
+  if (root.dataset.paper && root.dataset.paper !== "0") {
+    if (kind === "outreach") choose("o", root.dataset.paper); else addById(kind === "newsletter" ? "n" : "s", root.dataset.paper);
+  }
 })();

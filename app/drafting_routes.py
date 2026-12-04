@@ -29,7 +29,7 @@ def register(app, page, org_or_404, org_id):
             oid = org_id(conn, org)
             ctx = dict(org=org, purposes=drafting.purposes(conn, oid), platforms=drafting.PLATFORMS, recent=drafting.recent(conn, oid),
                        skills={(s["kind"], s["purpose"]): s["name"] for s in drafting.list_skills(conn, oid)}, cap=_cap(org),
-                       start_paper=paper, start_kind=kind if kind in drafting.KINDS else "outreach",
+                       start_paper=paper, newest=drafting.recently_added(conn, oid), max_papers=drafting.MAX_PAPERS, start_kind=kind if kind in drafting.KINDS else "outreach",
                        d_from=(date.today() - timedelta(days=30)).isoformat(), d_to=date.today().isoformat(), has_key=apikey.has_key(folder))
         return page(request, "drafts.html", **ctx)
 
@@ -71,7 +71,7 @@ def register(app, page, org_or_404, org_id):
         kind = body.get("kind")
         if kind not in drafting.KINDS:
             return JSONResponse({"error": "Choose what to draft."}, status_code=400)
-        req = {k: body.get(k) for k in ("paper_id", "purpose", "author_name", "author_email", "notes", "from", "to", "platforms") if body.get(k) not in (None, "", [])}
+        req = {k: body.get(k) for k in ("paper_id", "purpose", "author_name", "author_email", "notes", "from", "to", "platforms", "paper_ids") if body.get(k) not in (None, "", [])}
         user_id = request.state.user["id"]
 
         def work():

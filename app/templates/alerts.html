@@ -24,12 +24,12 @@
   {% if searches %}
   <div class="tablewrap"><table class="banktable" id="searchTable">
     {% for s in searches %}
-    <tr data-id="{{ s.id }}" data-name="{{ s.name }}" data-query="{{ s.query }}" data-frequency="{{ s.frequency }}" data-hour="{{ s.run_hour }}"
+    <tr data-id="{{ s.id }}" data-name="{{ s.name }}" data-query="{{ s.query }}" data-frequency="{{ s.frequency }}" data-hour="{{ s.run_hour }}" data-day="{{ '' if s.run_day is none else s.run_day }}"
         data-start="{{ s.start_date.isoformat() }}" data-pre="{{ 'yes' if s.include_preprints }}" data-empty="{{ 'yes' if s.email_if_empty }}" data-remind="{{ 'yes' if s.remind_unreviewed }}" data-recips="{{ s.recipients|join(',') }}">
       <td class="t"><strong>{{ s.name }}</strong>{% if not s.active %} <span class="tag">Paused</span>{% endif %}
         <div class="n">{{ s.query[:140] }}{{ '…' if s.query|length > 140 }}</div>
-        <div class="n">{{ freqs[s.frequency] }} at {{ '%d:00 %s'|format((s.run_hour % 12) or 12, 'a.m.' if s.run_hour < 12 else 'p.m.') }}{% if s.include_preprints %} · includes preprints{% endif %}{% if s.due_label %} · next check {{ s.due_label }}{% endif %}</div></td>
-      <td class="j">{% if s.last_run_at %}Last checked {{ s.last_label }}<div class="n">{{ s.last_status }}</div>{% else %}Not checked yet{% endif %}
+        <div class="n">{{ freqs[s.frequency] }}{% if s.day_label %} {{ s.day_label }}{% endif %} at {{ '%d:00 %s'|format((s.run_hour % 12) or 12, 'a.m.' if s.run_hour < 12 else 'p.m.') }}{% if s.include_preprints %} · includes preprints{% endif %}{% if s.due_label %} · next check {{ s.due_label }}{% endif %}</div></td>
+      <td class="j">{% if s.last_run_at %}Last checked {{ s.last_label }}<div class="n">{{ s.last_status }}</div><div class="n">Papers checked up to {{ s.searched_through.strftime('%b %d, %Y').replace(' 0', ' ') }}; the next check starts there.</div>{% else %}Not checked yet<div class="n">The first check starts from {{ s.start_date.strftime('%b %d, %Y').replace(' 0', ' ') }}.</div>{% endif %}
 </td>
       <td class="ra">
         <button type="button" class="linkbtn editBtn">Edit</button>
@@ -53,11 +53,15 @@
     <div class="web-row end">
       <div class="g1"><label class="lab" for="f_frequency">How often</label>
         <select id="f_frequency" name="frequency">{% for k, label in freqs.items() %}<option value="{{ k }}"{{ ' selected' if k == 'weekly' }}>{{ label }}</option>{% endfor %}</select></div>
+      <div class="g1" id="f_wdayBox"><label class="lab" for="f_wday">Day of the week</label>
+        <select id="f_wday" name="run_day">{% for d in weekdays %}<option value="{{ loop.index0 }}">{{ d }}</option>{% endfor %}</select></div>
+      <div class="g1" id="f_mdayBox" hidden><label class="lab" for="f_mday">Day of the month</label>
+        <select id="f_mday" name="run_day" disabled>{% for d in range(1, 29) %}<option value="{{ d }}">{{ d }}</option>{% endfor %}</select></div>
       <div class="g1"><label class="lab" for="f_hour">Time the search runs ({{ zone_label }})</label>
         <select id="f_hour" name="run_hour">{% for h in range(24) %}<option value="{{ h }}"{{ ' selected' if h == 8 }}>{{ '%d:00 %s'|format((h % 12) or 12, 'a.m.' if h < 12 else 'p.m.') }}</option>{% endfor %}</select></div>
       <div class="g1"><label class="lab" for="f_start">Look for papers added since</label><input type="date" id="f_start" name="start_date" value="{{ default_start }}" required></div>
     </div>
-    <div class="hint">The start date is the day your library was last updated. Move it earlier to also catch up on older papers; they go into the same review queue, in batches of up to {{ per_run }} per check.</div>
+    <div class="hint">The start date is only where the first check begins: the day your library was last updated. After that, each check looks only at papers added to PubMed since the previous check (plus one day of overlap, so nothing posted late in the day is missed; papers already seen are not queued twice). Move the date earlier to also catch up on older papers; they go into the same review queue, in batches of up to {{ per_run }} per check. Monthly searches can run on the 1st to the 28th, so every month has that day.</div>
     <label class="check"><input type="checkbox" id="f_pre" name="include_preprints" value="yes"> Also look for bioRxiv and medRxiv preprints (not peer reviewed; they are labelled as preprints everywhere). Preprints are searched by your words only: PubMed field tags like [Title/Abstract] are ignored for them.</label>
     <div>
       <div class="lab">Who is emailed</div>
@@ -166,11 +170,20 @@
   const form = $("searchForm");
   const reset = () => {
     form.reset(); $("f_id").value = ""; $("formTitle").textContent = "Add a search"; $("cancelEdit").hidden = true; $("previewOut").textContent = "";
-    $("f_start").value = {{ default_start|tojson }};
+    $("f_start").value = {{ default_start|tojson }}; showDay();
   };
+  // one day menu: day of the week for weekly / every 2 weeks, day of the month for monthly, none for daily (the hidden one is disabled so it is not sent)
+  const showDay = () => {
+    const f = $("f_frequency").value;
+    $("f_wdayBox").hidden = $("f_wday").disabled = !(f === "weekly" || f === "biweekly");
+    $("f_mdayBox").hidden = $("f_mday").disabled = f !== "monthly";
+  };
+  $("f_frequency").addEventListener("change", showDay); showDay();
   for (const b of document.querySelectorAll(".editBtn")) b.addEventListener("click", () => {
     const d = b.closest("tr").dataset;
-    $("f_id").value = d.id; $("f_name").value = d.name; $("f_query").value = d.query; $("f_frequency").value = d.frequency; $("f_hour").value = d.hour;
+    $("f_id").value = d.id; $("f_name").value = d.name; $("f_query").value = d.query; $("f_frequency").value = d.frequency; $("f_hour").value = d.hour; showDay();
+    if (d.day !== "") { if (d.frequency === "monthly") $("f_mday").value = d.day; else $("f_wday").value = d.day; }
+    else { $("f_wday").value = "0"; $("f_mday").value = "1"; }
     $("f_start").value = d.start; $("f_pre").checked = d.pre === "yes"; $("f_empty").checked = d.empty === "yes"; $("f_remind").checked = d.remind === "yes";
     const ids = (d.recips || "").split(",");
     for (const c of document.querySelectorAll(".f_recip")) c.checked = ids.includes(c.value);

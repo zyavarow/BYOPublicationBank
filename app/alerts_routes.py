@@ -50,7 +50,7 @@ def register(app, page, org_or_404, org_id):
             for s in searches:
                 s["due_label"], s["last_label"] = (stamp(s["next_due_at"]) if s["active"] else ""), stamp(s["last_run_at"])
             ctx = dict(org=org, msg=msg, err=err, st=st, searches=searches, people=alerts.eligible_people(conn, folder),
-                       freqs=alerts.FREQUENCIES, zones=alerts.ZONE_CHOICES, zone_label=alerts.zone_label(st["timezone"]), default_start=default_start, pending=alerts.pending_count(conn, oid),
+                       freqs=alerts.FREQUENCIES, weekdays=alerts.WEEKDAYS, zones=alerts.ZONE_CHOICES, zone_label=alerts.zone_label(st["timezone"]), default_start=default_start, pending=alerts.pending_count(conn, oid),
                        recent=alerts.recent_added(conn, oid), failed=alerts.failed_hits(conn, oid), in_progress=alerts.in_progress(conn, oid),
                        backlog=len(backlog), problem=problem, est=est, spent=spent, remaining=max(st["monthly_cap"] - spent, 0),
                        mail_ok=mailer.configured(), per_run=alerts.PER_RUN_CAP, ncbi=ncbi.status(conn, oid),
@@ -83,7 +83,7 @@ def register(app, page, org_or_404, org_id):
         if org is None:
             return HTMLResponse("Unknown organization", status_code=404)
         form = await request.form()
-        f = {k: form.get(k) for k in ("name", "query", "frequency", "run_hour", "start_date")}
+        f = {k: form.get(k) for k in ("name", "query", "frequency", "run_hour", "run_day", "start_date")}
         f["include_preprints"] = form.get("include_preprints") == "yes"
         f["email_if_empty"] = form.get("email_if_empty") == "yes"
         f["remind_unreviewed"] = form.get("remind_unreviewed") == "yes"

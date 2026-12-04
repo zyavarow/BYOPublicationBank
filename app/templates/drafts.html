@@ -3,13 +3,29 @@
 {% block title %}Write · Drafts · {{ org.name }} · BYO Publication Bank{% endblock %}
 {% block topbar %}{{ orgbar(org, 'drafts', '', 'write') }}{% endblock %}
 {% block body %}
-<div id="draftRoot" data-folder="{{ org.folder }}" data-paper="{{ start_paper }}" data-kind="{{ start_kind }}">
+<div id="draftRoot" data-folder="{{ org.folder }}" data-max="{{ max_papers }}" data-paper="{{ start_paper }}" data-kind="{{ start_kind }}">
 <div class="eyebrow link step-eyebrow">Drafts</div>
 <div class="titlerow"><h1>Draft emails, newsletters and posts</h1>
   {% if can_admin(request.state.user, org.folder) %}<a class="mono lnk" href="/org/{{ org.folder }}/skills">Writing skills →</a>{% endif %}</div>
 <p class="lede">The AI writes a first draft in your organization's voice, from the papers in your library. Nothing is sent or posted from here: copy the text and send it yourself. Each draft or revision costs about 1 to 3 cents and counts toward the daily limit of ${{ '%.2f'|format(cap) }}, shared with questions.</p>
 {% if not has_key %}<div class="flash err" role="alert">No Anthropic API key is set for this organization, so drafts cannot be written yet. An administrator can add one in <a href="/org/{{ org.folder }}/settings/connections">Settings &gt; Connections</a>.</div>{% endif %}
 <div class="flash err" id="dErr" hidden role="alert"></div>
+
+<section class="sec" id="newestSec">
+  <h2>Recently added to the library</h2>
+  {% if newest %}
+  <ul class="plain pick-list" id="newest">
+    {% for p in newest %}<li><button type="button" class="linkbtn newestPick" data-id="{{ p.id }}" data-title="{{ p.title }}" data-year="{{ p.year or '' }}">{{ p.title }}{% if p.year %} ({{ p.year }}){% endif %}</button>
+      <span class="hint">added {{ p.added.strftime('%b %d').replace(' 0', ' ') }}</span></li>{% endfor %}
+  </ul>
+  <div class="hint">Click a paper to use it in the draft below.</div>
+  {% else %}<p class="plain">No papers in the library yet.</p>{% endif %}
+  {% if can_admin(request.state.user, org.folder) %}
+  <p class="secnote">To add new papers, set up a <a href="/org/{{ org.folder }}/alerts">saved PubMed search</a> (Papers &gt; Saved searches) that finds them on a schedule, or <a href="/org/{{ org.folder }}/step/2">add papers by hand</a> (Papers &gt; Add papers). Papers found by a search appear here once they are approved in the <a href="/org/{{ org.folder }}/alerts/review">review queue</a>.</p>
+  {% else %}
+  <p class="secnote">New papers found by the organization's saved searches appear here once they are approved in the <a href="/org/{{ org.folder }}/alerts/review">review queue</a> (Papers &gt; Review queue).</p>
+  {% endif %}
+</section>
 
 <div class="web-row" role="tablist" style="margin:1rem 0">
   <button type="button" class="btn small line dtab" data-k="outreach" role="tab">Author outreach</button>
@@ -46,8 +62,19 @@
 
 <section class="sec dpanel" id="p-newsletter" hidden>
   <h2>Newsletter about new papers</h2>
-  <p class="plain">Uses the papers added to the library in the period you choose (up to 30, newest first){{ ', written with your newsletter skill' if skills.get(('newsletter', '')) }}.</p>
-  <div class="web-row end">
+  <p class="plain">Up to {{ max_papers }} papers, chosen by hand or by when they were added to the library (newest first){{ ', written with your newsletter skill' if skills.get(('newsletter', '')) }}.</p>
+  <div class="choices">
+    <label class="check"><input type="radio" name="n-src" value="paper" checked> Papers I choose</label>
+    <label class="check"><input type="radio" name="n-src" value="period"> Papers added in a period</label>
+  </div>
+  <div class="paperpick" data-prefix="n" id="n-paperbox">
+    <label class="lab" for="n-q">Find papers (title words or PubMed ID)</label>
+    <input type="text" id="n-q" autocomplete="off">
+    <ul class="plain pick-list" id="n-list"></ul>
+    <div class="lab mt-s" id="n-count">Chosen: none yet</div>
+    <ul class="plain chosen-list" id="n-chosen"></ul>
+  </div>
+  <div class="web-row end" id="n-periodbox" hidden>
     <div class="g1"><label class="lab" for="n-from">Added from</label><input type="date" id="n-from" value="{{ d_from }}"></div>
     <div class="g1"><label class="lab" for="n-to">to</label><input type="date" id="n-to" value="{{ d_to }}"></div>
   </div>
@@ -59,14 +86,15 @@
 <section class="sec dpanel" id="p-social" hidden>
   <h2>Social posts</h2>
   <div class="choices">
-    <label class="check"><input type="radio" name="s-src" value="paper" checked> About one paper</label>
+    <label class="check"><input type="radio" name="s-src" value="paper" checked> About papers I choose (one or more)</label>
     <label class="check"><input type="radio" name="s-src" value="period"> About papers added in a period</label>
   </div>
   <div class="paperpick" data-prefix="s" id="s-paperbox">
-    <label class="lab" for="s-q">Find the paper (title words or PubMed ID)</label>
+    <label class="lab" for="s-q">Find papers (title words or PubMed ID)</label>
     <input type="text" id="s-q" autocomplete="off">
     <ul class="plain pick-list" id="s-list"></ul>
-    <div class="hint" id="s-chosen"></div>
+    <div class="lab mt-s" id="s-count">Chosen: none yet</div>
+    <ul class="plain chosen-list" id="s-chosen"></ul>
   </div>
   <div class="web-row end" id="s-periodbox" hidden>
     <div class="g1"><label class="lab" for="s-from">Added from</label><input type="date" id="s-from" value="{{ d_from }}"></div>
@@ -111,6 +139,10 @@
 .choices label.check{display:inline-flex;align-items:center;gap:.45rem;width:auto;margin:0}
 .pick-list li{margin:.35rem 0;text-align:left}
 .pick-list .linkbtn{text-align:left;font-size:.95rem;line-height:1.35}
+.chosen-list{list-style:none;padding:0;margin:.35rem 0 0}
+.chosen-list li{display:flex;gap:.75rem;align-items:baseline;justify-content:space-between;padding:.35rem 0;border-bottom:1px solid var(--rule, #ddd);line-height:1.35}
+.chosen-list li .linkbtn{flex:none}
+.pick-list li.on .linkbtn{font-weight:600}
 </style>
 <script src="{{ static_v('js/drafts.js') }}"></script>
 {% endblock %}

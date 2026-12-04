@@ -98,11 +98,43 @@ def _add_month(d):
     return date(y, m, min(d.day, calendar.monthrange(y, m)[1]))
 
 
-def next_due(frequency, hour, tz_name, last_run=None, now=None):
+WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+
+
+def _ordinal(n):
+    return f"{n}{'th' if 10 <= n % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
+
+
+def day_label(frequency, day):
+    """'on Mondays' / 'on the 1st', or '' when the search has no set day."""
+    if day is None or frequency == "daily":
+        return ""
+    if frequency == "monthly":
+        return f"on the {_ordinal(day)}" if 1 <= day <= 28 else ""
+    return f"on {WEEKDAYS[day]}s" if 0 <= day <= 6 else ""
+
+
+def _matches(frequency, day, d):
+    return d.day == day if frequency == "monthly" else d.weekday() == day
+
+
+def next_due(frequency, hour, tz_name, last_run=None, now=None, day=None):
     """When a search should next run. Without a last run: the next time the clock reads `hour` in the organization's timezone.
-    With one: that run's date plus one day / 7 / 14 / one month, at `hour`. A time in the past just means 'overdue, run at the next check'."""
+    With one: that run's date plus one day / 7 / 14 / one month, at `hour`. A time in the past just means 'overdue, run at the next check'.
+    With a set `day` (weekday 0-6 for weekly / every 2 weeks, day of month 1-28 for monthly): the first such day after the last run
+    (for every 2 weeks, at least 8 days after it, so a run on the day itself lands two weeks on), or the next such day if it never ran."""
     now = now or datetime.now(timezone.utc)
     tz = _tz(tz_name)
+    if day is not None and frequency in ("weekly", "biweekly", "monthly") and (0 <= day <= 6 or (frequency == "monthly" and 1 <= day <= 28)):
+        if last_run is None:
+            d = now.astimezone(tz).date()
+            while not (_matches(frequency, day, d) and datetime.combine(d, dtime(hour), tz) > now):
+                d += timedelta(days=1)
+        else:
+            d = last_run.astimezone(tz).date() + timedelta(days=8 if frequency == "biweekly" else 1)
+            while not _matches(frequency, day, d):
+                d += timedelta(days=1)
+        return datetime.combine(d, dtime(hour), tz)
     if last_run is None:
         d = now.astimezone(tz).date()
         due = datetime.combine(d, dtime(hour), tz)
@@ -251,8 +283,8 @@ def save_timezone(conn, org_id, text):
         return "That time zone was not recognised. Choose one from the list, or type a name like America/New_York or an abbreviation like EST."
     st = get_settings(conn, org_id)
     conn.execute("UPDATE alert_settings SET timezone = %s, next_digest_at = %s, updated_at = now() WHERE org_id = %s", (tz, next_due("daily", st["digest_hour"], tz), org_id))
-    for sid, freq, hour, last in conn.execute("SELECT id, frequency, run_hour, last_run_at FROM saved_searches WHERE org_id = %s AND active", (org_id,)).fetchall():
-        conn.execute("UPDATE saved_searches SET next_due_at = %s WHERE id = %s", (next_due(freq, hour, tz, last), sid))
+    for sid, freq, hour, last, day in conn.execute("SELECT id, frequency, run_hour, last_run_at, run_day FROM saved_searches WHERE org_id = %s AND active", (org_id,)).fetchall():
+        conn.execute("UPDATE saved_searches SET next_due_at = %s WHERE id = %s", (next_due(freq, hour, tz, last, day=day), sid))
     conn.commit()
     return ""
 
@@ -274,8 +306,8 @@ def save_settings(conn, org_id, cap, tz=None):
     hour = get_settings(conn, org_id)["digest_hour"]
     conn.execute("UPDATE alert_settings SET monthly_cap = %s, timezone = %s, next_digest_at = %s, updated_at = now() WHERE org_id = %s",
                  (cap, tz, next_due("daily", hour, tz), org_id))
-    for sid, freq, hour, last in conn.execute("SELECT id, frequency, run_hour, last_run_at FROM saved_searches WHERE org_id = %s AND active", (org_id,)).fetchall():
-        conn.execute("UPDATE saved_searches SET next_due_at = %s WHERE id = %s", (next_due(freq, hour, tz, last), sid))
+    for sid, freq, hour, last, day in conn.execute("SELECT id, frequency, run_hour, last_run_at, run_day FROM saved_searches WHERE org_id = %s AND active", (org_id,)).fetchall():
+        conn.execute("UPDATE saved_searches SET next_due_at = %s WHERE id = %s", (next_due(freq, hour, tz, last, day=day), sid))
     conn.commit()
     return ""
 
@@ -298,7 +330,7 @@ def eligible_people(conn, folder):
 
 # ---------------------------------------------------------------------------------------------- saved searches
 COLS = ("id, org_id, name, query, frequency, run_hour, start_date, searched_through, include_preprints, email_if_empty, recipients, active, "
-        "next_due_at, last_run_at, last_status, last_mail_error, remind_unreviewed, last_reminded_at, last_found")
+        "next_due_at, last_run_at, last_status, last_mail_error, remind_unreviewed, last_reminded_at, last_found, run_day")
 KEYS = [c.strip() for c in COLS.split(",")]
 
 
@@ -319,6 +351,7 @@ def list_searches(conn, org_id):
     for r in conn.execute(f"SELECT {COLS} FROM saved_searches WHERE org_id = %s ORDER BY lower(name), id", (org_id,)):
         d = _row(r)
         d["pending"] = pending.get(d["id"], 0)
+        d["day_label"] = day_label(d["frequency"], d["run_day"])
         out.append(d)
     return out
 
@@ -338,6 +371,13 @@ def save_search(conn, org_id, folder, user_id, sid, f):
         assert 0 <= hour <= 23
     except Exception:
         return None, "Choose an hour of the day (0-23)."
+    day = None
+    if freq != "daily" and str(f.get("run_day") or "").strip() != "":
+        try:
+            day = int(f.get("run_day"))
+            assert (1 <= day <= 28) if freq == "monthly" else (0 <= day <= 6)
+        except Exception:
+            return None, "Choose a day of the month (1-28)." if freq == "monthly" else "Choose a day of the week."
     st = get_settings(conn, org_id)
     today = datetime.now(_tz(st["timezone"])).date()
     try:
@@ -353,14 +393,16 @@ def save_search(conn, org_id, folder, user_id, sid, f):
         if not old:
             return None, "That search no longer exists."
         through = start if start != old["start_date"] else old["searched_through"]
-        due = old["next_due_at"] if (freq, hour) == (old["frequency"], old["run_hour"]) else next_due(freq, hour, st["timezone"], old["last_run_at"])
+        same = (freq, hour, day) == (old["frequency"], old["run_hour"], old["run_day"])
+        due = old["next_due_at"] if same else next_due(freq, hour, st["timezone"], old["last_run_at"], day=day)
         conn.execute("""UPDATE saved_searches SET name=%s, query=%s, frequency=%s, run_hour=%s, start_date=%s, searched_through=%s, include_preprints=%s,
-                        email_if_empty=%s, recipients=%s, next_due_at=%s, remind_unreviewed=%s WHERE id=%s AND org_id=%s""",
-                     (name, query, freq, hour, start, through, inc, empty, Jsonb(recips), due, remind, sid, org_id))
+                        email_if_empty=%s, recipients=%s, next_due_at=%s, remind_unreviewed=%s, run_day=%s WHERE id=%s AND org_id=%s""",
+                     (name, query, freq, hour, start, through, inc, empty, Jsonb(recips), due, remind, day, sid, org_id))
     else:
         sid = conn.execute("""INSERT INTO saved_searches (org_id, name, query, frequency, run_hour, start_date, searched_through, include_preprints,
-                              email_if_empty, recipients, next_due_at, created_by, remind_unreviewed) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
-                           (org_id, name, query, freq, hour, start, start, inc, empty, Jsonb(recips), next_due(freq, hour, st["timezone"]), user_id, remind)).fetchone()[0]
+                              email_if_empty, recipients, next_due_at, created_by, remind_unreviewed, run_day) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
+                           (org_id, name, query, freq, hour, start, start, inc, empty, Jsonb(recips), next_due(freq, hour, st["timezone"], day=day), user_id, remind,
+                            day)).fetchone()[0]
     conn.commit()
     return sid, ""
 
@@ -376,7 +418,7 @@ def set_active(conn, org_id, sid, active):
     s = get_search(conn, sid, org_id)
     if s:
         conn.execute("UPDATE saved_searches SET active = %s, next_due_at = %s WHERE id = %s",
-                     (active, next_due(s["frequency"], s["run_hour"], st["timezone"], s["last_run_at"]) if active else s["next_due_at"], sid))
+                     (active, next_due(s["frequency"], s["run_hour"], st["timezone"], s["last_run_at"], day=s["run_day"]) if active else s["next_due_at"], sid))
         conn.commit()
 
 
@@ -467,7 +509,7 @@ def run_search(sid):
             if behind:
                 parts.append(f"working through older papers (checked up to {end:%b %d, %Y})")
             conn.execute("""UPDATE saved_searches SET searched_through = %s, last_run_at = %s, last_status = %s, next_due_at = %s, last_found = %s WHERE id = %s""",
-                         (end, now, ". ".join(parts) + ".", now + timedelta(minutes=2) if behind else next_due(s["frequency"], s["run_hour"], st["timezone"], now), added, sid))
+                         (end, now, ". ".join(parts) + ".", now + timedelta(minutes=2) if behind else next_due(s["frequency"], s["run_hour"], st["timezone"], now, day=s["run_day"]), added, sid))
             conn.commit()
         except Exception as e:                      # noqa: BLE001
             conn.rollback()

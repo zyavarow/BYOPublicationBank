@@ -12,6 +12,7 @@ import socket
 import threading
 import time
 import xml.etree.ElementTree as ET
+from datetime import date, datetime, timezone
 
 from Bio import Entrez
 from rapidfuzz import fuzz
@@ -76,6 +77,53 @@ def _year(s):
     return int(m.group(0)) if m else None
 
 
+MONTHS = {m: i for i, m in enumerate(("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"), 1)}
+SEASONS = {"winter": 1, "spring": 3, "summer": 6, "fall": 9, "autumn": 9}
+
+
+def _month(s):
+    s = str(s or "").strip().lower()
+    if s.isdigit() and 1 <= int(s) <= 12:
+        return int(s)
+    return MONTHS.get(s[:3]) or SEASONS.get(s)
+
+
+def _date_parts(y, m=None, d=None):
+    """(date, precision) from year / month / day strings, or (None, None)."""
+    year = _year(y)
+    if not year:
+        return None, None
+    month = _month(m)
+    if not month:
+        return date(year, 1, 1), "year"
+    try:
+        day = int(str(d or "").strip())
+        return date(year, month, day), "day"
+    except ValueError:
+        return date(year, month, 1), "month"
+
+
+def pub_date(article):
+    """When a PubMed article was first published: the electronic date when PubMed has one (usually first), else the journal issue date.
+    Returns (date, precision) with precision 'day', 'month' or 'year', or (None, None)."""
+    for ad in article.get("ArticleDate", []) or []:
+        d, prec = _date_parts(ad.get("Year"), ad.get("Month"), ad.get("Day"))
+        if d:
+            return d, prec
+    pd = article.get("Journal", {}).get("JournalIssue", {}).get("PubDate", {}) or {}
+    if pd.get("Year"):
+        return _date_parts(pd.get("Year"), pd.get("Month") or pd.get("Season"), pd.get("Day"))
+    md = str(pd.get("MedlineDate") or "")                 # e.g. "2019 Jan-Feb" or "2018-2019"
+    m = re.match(r"\s*((?:19|20)\d{2})(?:\s+([A-Za-z]+))?", md)
+    return _date_parts(m.group(1), m.group(2)) if m else (None, None)
+
+
+def _pub_date_fields(article):
+    """The date as text (ISO), so records can also be kept as JSON (the review queue does)."""
+    d, prec = pub_date(article)
+    return {"pub_date": d.isoformat() if d else None, "pub_date_precision": prec}
+
+
 def fetch_pubmed(pmids, on_progress=None):
     """PubMed records for the given IDs: {pmid: {title, authors, journal, year, doi, pmcid, abstract, pub_types}}."""
     pause = _entrez()
@@ -107,6 +155,7 @@ def fetch_pubmed(pmids, on_progress=None):
                 "doi": ids.get("doi", "").lower() or None, "pmcid": ids.get("pmc") or None,
                 "abstract": "\n".join(p for p in parts if p).strip(),
                 "pub_types": [str(x) for x in a.get("PublicationTypeList", [])],
+                **_pub_date_fields(a),
             }
         if on_progress:
             on_progress(min(i + BATCH, len(pmids)), len(pmids))
@@ -431,14 +480,15 @@ def save_paper(conn, org_id, rec, source, sections=None):
     conn.execute(
         """INSERT INTO papers (org_id, filename, relpath, parse_status, needs_ocr, char_count, doi, pmid, pmcid, id_source, meta_source,
                match_score, title, authors, journal, year, abstract, pub_types, full_text, sections, in_bank, bank_reason,
-               bank_decision, source, text_level, possible_non_paper, non_paper_reason, is_preprint)
-           VALUES (%s,%s,%s,'ok',false,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,NULL,%s,%s,%s,%s,%s)
+               bank_decision, source, text_level, possible_non_paper, non_paper_reason, is_preprint, pub_date, pub_date_precision, pub_date_checked_at)
+           VALUES (%s,%s,%s,'ok',false,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,NULL,%s,%s,%s,%s,%s,%s,%s,%s)
            ON CONFLICT (org_id, relpath) DO NOTHING""",
         (org_id, label[:300], relpath, len(full_text), rec.get("doi"), rec.get("pmid"), rec.get("pmcid"),
          "reference_list" if source == "reference_list" else "pmid_list", "pubmed" if rec.get("pmid") else "reference",
          100.0 if rec.get("pmid") else None, rec.get("title"), Jsonb(rec.get("authors") or []), rec.get("journal"), rec.get("year"),
          abstract or None, Jsonb(types), full_text or None, Jsonb(secs), in_bank, reason, source, level, bool(bad),
-         ("retracted" if any("Retract" in t for t in bad) else bad[0]) if bad else None, bool(rec.get("is_preprint"))))
+         ("retracted" if any("Retract" in t for t in bad) else bad[0]) if bad else None, bool(rec.get("is_preprint")),
+         rec.get("pub_date"), rec.get("pub_date_precision"), datetime.now(timezone.utc) if rec.get("pmid") and "pub_date" in rec else None))
     conn.commit()
     return level
 
@@ -465,6 +515,7 @@ STAGE_NOTES = {
     "Matching references to PubMed": "Finding each reference in PubMed. This is quick.",
     "Fetching records from PubMed": "Looking up each paper's title, authors and abstract at PubMed. This is quick.",
     "Checking for open-access full text": "Downloading the full text of papers that PubMed Central makes free. Papers without it stay abstract-only.",
+    "Looking up publication dates and supplements": "Getting each new paper's publication date and any supplementary files from PubMed. This is quick.",
     "Preparing the new papers for search": "A new step is starting: each new paper is read and indexed so questions can find it.",
     "Cutting papers into passages": "New step: splitting each paper into short passages. Every answer is cited to a passage.",
     "Preparing papers for search": ("New step, and the slowest: the search model is reading each paper so questions can find it. "
@@ -474,7 +525,7 @@ STAGE_NOTES = {
 }
 STAGE_UNITS = {"Matching references to PubMed": "references", "Fetching records from PubMed": "papers", "Checking for open-access full text": "papers",
                "Cutting papers into passages": "papers", "Preparing papers for search": "papers"}
-PREP_STAGES = {"Preparing the new papers for search", "Cutting papers into passages", "Preparing papers for search", "Building the search index"}
+PREP_STAGES = {"Looking up publication dates and supplements", "Preparing the new papers for search", "Cutting papers into passages", "Preparing papers for search", "Building the search index"}
 STEP_PLANS = {"pmid": ["Fetching records from PubMed", "Checking for open-access full text", "prep"],
               "reference": ["Matching references to PubMed", "Fetching records from PubMed", "Checking for open-access full text", "prep"]}
 
@@ -518,6 +569,12 @@ def prepare_search(jid, org_id):
     """Cut newly added papers into passages and compute their search vectors: the same step as the "Build the search index" button, which only
     touches papers that do not have passages yet. Returns (done, message): a failure here never hides that the papers themselves were added."""
     from pubbank import index as search_index
+    from pubbank import library
+    try:                                            # publication dates and supplements for the Library list (free; never stops the import)
+        _set(jid, stage="Looking up publication dates and supplements", done=0, total=0)
+        library.refresh(org_id)
+    except Exception:                               # noqa: BLE001
+        pass
     try:
         _set(jid, stage="Preparing the new papers for search", done=0, total=0)
         search_index.build(org_id, on_progress=lambda stage, d, t: _set(jid, stage=stage, done=d, total=t))

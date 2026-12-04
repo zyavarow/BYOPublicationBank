@@ -1,0 +1,151 @@
+{% extends "base.html" %}
+{% from "_orgbar.html" import orgbar with context %}
+{% block title %}Library · Papers · {{ org.name }} · BYO Publication Bank{% endblock %}
+{% block topbar %}{{ orgbar(org, 'papers', '', 'library') }}{% endblock %}
+{% block body %}
+{% set f = org.folder %}
+{% set is_admin = can_admin(request.state.user, f) %}
+<div class="eyebrow link step-eyebrow">Papers</div>
+<h1>Library</h1>
+<p class="lede">Every paper in the bank ({{ total }}). Search by title, author, journal, PubMed ID or anything the AI extracted (a variant such as p.R155H, a technique, a catalog number), and narrow the list with the filters.</p>
+{% if msg %}<div class="flash" role="status">{{ msg }}</div>{% endif %}
+
+<form method="get" action="/org/{{ f }}/papers" id="libForm" class="libform">
+  <div class="web-row end">
+    <div class="g2"><label class="lab" for="l-q">Search</label><input type="search" id="l-q" name="q" value="{{ state.q }}" maxlength="200" placeholder="e.g. fibroblasts, p.G47R, Meyts"></div>
+    <div class="g1"><label class="lab" for="l-sort">Sort by</label>
+      <select id="l-sort" name="sort">{% for k, label in sorts.items() %}<option value="{{ k }}"{{ ' selected' if k == state.sort }}>{{ label }}</option>{% endfor %}</select></div>
+    <div class="g1"><label class="lab" for="l-kind">Text</label>
+      <select id="l-kind" name="kind"><option value="">Any</option>{% for k, label in kinds.items() %}<option value="{{ k }}"{{ ' selected' if k == state.kind }}>{{ label }}</option>{% endfor %}</select></div>
+    <button class="btn small" type="submit">Search</button>
+  </div>
+  <label class="check mt-s"><input type="checkbox" name="supp" value="yes"{{ ' checked' if state.supp }}> Only papers with supplementary files</label>
+
+  <details class="libfilters"{% if state.filters %} open{% endif %}>
+    <summary>Filter by what the papers contain{% if extracted < total %} <span class="hint">({{ extracted }} of {{ total }} papers extracted so far; the rest can't be filtered yet)</span>{% endif %}</summary>
+    {% if not facets %}<p class="hint">No extraction schema yet, so there is nothing to filter on.</p>{% endif %}
+    <div class="facetgrid">
+    {% for c in facets %}{% if c['values'] %}
+      {% set mine = state.filters.get(c.id, []) %}
+      <details class="facet"{% if mine %} open{% endif %}>
+        <summary>{{ c.label }}{% if mine %} <span class="chip mine">{{ mine|length }}</span>{% endif %}</summary>
+        {% if c['values']|length > 12 %}<input type="search" class="facetfind" placeholder="Find a value" aria-label="Find a {{ c.label|lower }} value">{% endif %}
+        <ul class="facetvals">
+        {% for v, n in c['values'] %}
+          <li><label class="check"><input type="checkbox" name="f" value="{{ c.id }}:{{ v }}"{{ ' checked' if v in mine }}> <span class="fv">{{ v }}</span> <span class="hint">{{ n }}</span></label></li>
+        {% endfor %}
+        </ul>
+      </details>
+    {% endif %}{% endfor %}
+    </div>
+    <div class="hint">Values in one category: papers with any of them. Different categories: papers with all of them.</div>
+    <button class="btn small line mt-s" type="submit">Apply filters</button>
+  </details>
+</form>
+
+<div class="libsummary">
+  <span><strong>Showing {{ matching }}</strong> of {{ total }} papers{% if pages > 1 %} · page {{ pageno }} of {{ pages }}{% endif %}</span>
+  {% if active or state.q or state.kind or state.supp %}<a class="lnk" href="/org/{{ f }}/papers">Clear all</a>{% endif %}
+  <a class="lnk" href="/org/{{ f }}/papers/export.csv{{ export_q }}">Download this list (CSV)</a>
+</div>
+{% if active %}<div class="chips activefilters">{% for label, v, href in active %}<a class="chip mine" href="/org/{{ f }}/papers{{ href }}" title="Remove this filter">{{ label }}: {{ v }} ✕</a>{% endfor %}</div>{% endif %}
+
+{% if not papers %}<p class="plain">No papers match. Try fewer words or filters.</p>{% else %}
+<table class="banktable libtable">
+  <thead><tr><th>Paper</th><th>Text</th><th>Published</th><th>Added</th><th>First author</th><th>Last author</th><th>Study type</th><th>Supplements</th></tr></thead>
+  <tbody>
+  {% for p in papers %}
+  <tr>
+    <td class="t" data-label="Paper">{% if p.url %}<a href="{{ p.url }}" target="_blank" rel="noopener">{{ p.title }}</a>{% else %}{{ p.title }}{% endif %}
+      <div class="n">{{ p.journal }}{% if p.pmid %}{{ ' · ' if p.journal }}PMID {{ p.pmid }}{% endif %}</div>
+      {% if p.extracted %}
+      <details class="libdetail"><summary>What was extracted</summary>
+        <dl>{% for c in cats %}{% if p['values'].get(c.id) %}<dt>{{ c.label }}</dt><dd>{{ p['values'][c.id]|join('; ') }}</dd>{% endif %}{% endfor %}</dl>
+      </details>
+      {% else %}<div class="n">Not extracted yet</div>{% endif %}</td>
+    <td data-label="Text">{% if p.kind == 'abstract' %}<span class="tag warn">Abstract only</span>{% elif p.kind == 'pdf' %}<span class="tag">PDF</span>{% else %}<span class="tag">Full text</span> <span class="hint">PubMed Central</span>{% endif %}{% if p.preprint %} <span class="tag">Preprint</span>{% endif %}</td>
+    <td data-label="Published" class="nowrap">{{ p.published or '—' }}</td>
+    <td data-label="Added" class="nowrap">{{ p.added.strftime('%b %d, %Y').replace(' 0', ' ') }}</td>
+    <td data-label="First author">{{ p.first or '—' }}</td>
+    <td data-label="Last author">{{ p.last or '—' }}</td>
+    <td data-label="Study type">{{ p.study_type or '—' }}</td>
+    <td data-label="Supplements">
+      {% if p.supps %}
+        {% if p.supps|length == 1 %}{% set s = p.supps[0] %}<a href="{{ s.url or '/org/' ~ f ~ '/papers/supplement/' ~ s.id }}" target="_blank" rel="noopener">{{ s.label }}</a>{% if not s.url %} <span class="hint">(uploaded)</span>{% endif %}
+        {% else %}<details class="libsupp"><summary>{{ p.supps|length }} files</summary><ul>
+          {% for s in p.supps %}<li><a href="{{ s.url or '/org/' ~ f ~ '/papers/supplement/' ~ s.id }}" target="_blank" rel="noopener">{{ s.label }}</a>{% if not s.url %} <span class="hint">(uploaded)</span>{% endif %}</li>{% endfor %}
+        </ul></details>{% endif %}
+      {% elif p.supp_status == 'none' %}<span class="hint">None listed</span>
+      {% else %}<span class="hint" title="{{ 'PubMed Central does not share this paper\'s files' if p.supp_status == 'unknown' else 'Not in PubMed Central, so its supplements are not known' }}">Not known</span>{% endif %}
+    </td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% if pages > 1 %}<div class="pager">{% if pageno > 1 %}<a href="/org/{{ f }}/papers{{ prev_q }}">← Previous</a>{% else %}<span></span>{% endif %}
+  <span>Page {{ pageno }} of {{ pages }}</span>{% if pageno < pages %}<a href="/org/{{ f }}/papers{{ next_q }}">Next →</a>{% else %}<span></span>{% endif %}</div>{% endif %}
+{% endif %}
+
+<section class="sec last">
+  <h2>About this list</h2>
+  <p class="secnote">Published is the first time the paper came out (online or in print), from PubMed; papers without a PubMed ID show the year only.
+    Supplements come from PubMed Central (only open-access papers share their files there) and from supplement PDFs uploaded with the library, matched to their paper by
+    PubMed ID, DOI, or author and year in the file name. "Not known" means neither source says.</p>
+  {% if is_admin %}
+  {% if checking %}<p class="hint">Looking up publication dates and supplements now. Refresh the page in a minute.</p>
+  {% else %}
+  <form method="post" action="/org/{{ f }}/papers-refresh" class="web-row center">
+    <button class="btn small line" type="submit">Look up dates and supplements now</button>
+    <span class="hint">{% if to_check[0] or to_check[1] %}{{ to_check[0] }} paper{{ '' if to_check[0] == 1 else 's' }} still need a date, {{ to_check[1] }} a supplement check. {% endif %}Free (PubMed, no AI). New papers are looked up automatically when they are added.</span>
+  </form>
+  {% endif %}
+  {% endif %}
+</section>
+
+<style>
+.libform { margin: 1rem 0 .5rem; }
+.libfilters { margin: 1rem 0; border-top: 1px solid var(--line); padding-top: .75rem; }
+.libfilters > summary { cursor: pointer; font-weight: 600; }
+.facetgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: .25rem 1.5rem; margin: .75rem 0; }
+.facet > summary { cursor: pointer; padding: .35rem 0; border-bottom: 1px solid var(--line); }
+.facetvals { list-style: none; padding: 0; margin: .35rem 0 .75rem; max-height: 260px; overflow-y: auto; }
+.facetvals li { margin: .15rem 0; }
+.facetvals label.check { display: flex; gap: .45rem; align-items: baseline; margin: 0; width: auto; }
+.facetvals .fv { flex: 1; overflow-wrap: anywhere; }
+.facetfind { width: 100%; margin-top: .35rem; }
+.libsummary { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; align-items: baseline; margin: 1rem 0 .5rem; }
+.activefilters { margin-bottom: .75rem; }
+.activefilters a { text-decoration: none; }
+.libtable td { font-size: 15px; }
+.libtable td.nowrap { white-space: nowrap; }
+.libtable td:last-child { white-space: normal; min-width: 8rem; }
+.libtable td.t { min-width: 16rem; }
+.libdetail { margin-top: .35rem; font-size: 14px; }
+.libdetail summary, .libsupp summary { cursor: pointer; color: var(--link); }
+.libdetail dl { margin: .35rem 0 0; }
+.libdetail dt { font: 500 11px var(--mono); text-transform: uppercase; letter-spacing: .06em; color: var(--faint); margin-top: .4rem; }
+.libdetail dd { margin: 0; overflow-wrap: anywhere; }
+.libsupp ul { list-style: none; padding: 0; margin: .25rem 0 0; }
+.libsupp li { margin: .2rem 0; overflow-wrap: anywhere; }
+/* phone and narrow windows: each paper becomes a card, with each value labelled */
+@media (max-width: 900px) {
+  .libtable thead { display: none; }
+  .libtable, .libtable tbody, .libtable tr, .libtable td { display: block; width: 100%; }
+  .libtable tr { border-top: 1px solid var(--line); padding: .75rem 0; }
+  .libtable td { border: 0 !important; padding: .15rem 0 !important; min-width: 0 !important; white-space: normal !important; }
+  .libtable td:not(.t)::before { content: attr(data-label) ": "; font: 500 11px var(--mono); text-transform: uppercase; letter-spacing: .06em; color: var(--faint); }
+  .libtable td.t { font-size: 16px; padding-bottom: .4rem !important; }
+}
+</style>
+<script>
+(function () {
+  // filters apply as soon as a box is ticked; the "Find a value" box narrows a long list
+  const form = document.getElementById("libForm");
+  for (const c of form.querySelectorAll(".facetvals input, input[name=supp], #l-sort, #l-kind")) c.addEventListener("change", () => form.submit());
+  for (const box of form.querySelectorAll(".facetfind")) box.addEventListener("input", () => {
+    const t = box.value.toLowerCase();
+    for (const li of box.nextElementSibling.children) li.hidden = t && !li.textContent.toLowerCase().includes(t);
+  });
+})();
+</script>
+{% endblock %}

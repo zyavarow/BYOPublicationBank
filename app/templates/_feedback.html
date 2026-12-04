@@ -1,0 +1,67 @@
+{# The Feedback form, on every signed-in page (opened by any element with data-feedback; the header has one next to My account).
+   It records where it was sent from: page address (without the ?query part), page title, tab and sub-tab, screen width, and any
+   context a page puts in <body data-fb-context> (Ask the library: the question on screen). #}
+<dialog id="fbDialog" class="fbdialog" aria-labelledby="fbTitle">
+  <form method="dialog" id="fbForm" class="stack">
+    <h2 id="fbTitle">Send feedback</h2>
+    <p class="hint" id="fbWhere"></p>
+    <div><label class="lab" for="fbTopic">What is it about?</label>
+      <select id="fbTopic" required><option value="">Choose…</option>
+        <option value="broken">Something is broken</option><option value="confusing">Something is confusing</option>
+        <option value="answer">A wrong or weak answer</option><option value="idea">An idea or request</option><option value="other">Something else</option></select></div>
+    <div><label class="lab" for="fbMsg">Your feedback</label>
+      <textarea id="fbMsg" rows="5" maxlength="4000" required placeholder="What happened, or what would help? Please don't include patient health information."></textarea></div>
+    <p class="hint">It goes to the person who runs this site, with the page you are on, so you don't need to explain where you were.</p>
+    <div class="flash err" id="fbErr" hidden role="alert"></div>
+    <div class="web-row fbactions">
+      <button type="button" class="btn small line" id="fbCancel">Cancel</button>
+      <button type="submit" class="btn small" id="fbSend">Send feedback</button>
+    </div>
+  </form>
+  <div id="fbThanks" hidden role="status"><h2>Thank you</h2><p class="plain">Your feedback was sent.</p>
+    <div class="web-row fbactions"><button type="button" class="btn small" id="fbClose">Close</button></div></div>
+</dialog>
+<style>
+.fbbtn { background: transparent; cursor: pointer; }
+.fbdialog { border: 1px solid var(--ink); background: var(--bg); color: var(--ink); padding: 24px; width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow-y: auto; }
+.fbdialog::backdrop { background: rgba(20, 18, 14, .45); }
+.fbdialog h2 { margin: 0 0 4px; }
+.fbdialog textarea, .fbdialog select { width: 100%; }
+.fbactions { justify-content: flex-end; margin-top: 8px; }
+</style>
+<script>
+(function () {
+  const dlg = document.getElementById("fbDialog");
+  if (!dlg || !dlg.showModal) return;
+  const $ = (id) => document.getElementById(id);
+  const onText = (sel) => { const a = document.querySelector(sel); return a ? a.textContent.trim() : ""; };
+  let where = {};
+  const open = () => {
+    const tab = onText("nav.orgtabs a.on"), sub = onText("nav.orgsubtabs a.on");
+    const ctx = [document.body.dataset.fbContext || ""];
+    const typed = $("question");                                  // Ask the library: a question typed but not asked yet
+    if (typed && typed.value.trim() && !(document.body.dataset.fbContext || "").includes(typed.value.trim())) ctx.push("Typed question: " + typed.value.trim());
+    where = { path: location.pathname, title: document.title, tab, subtab: sub, width: window.innerWidth, context: ctx.filter(Boolean).join(" | ").slice(0, 1500) };
+    const h1 = onText("main h1");
+    $("fbWhere").textContent = "From: " + ([tab, sub].filter(Boolean).join(" > ") || h1 || document.title) + (tab && h1 && h1 !== sub && h1 !== tab ? ` (${h1})` : "");
+    $("fbForm").hidden = false; $("fbThanks").hidden = true; $("fbErr").hidden = true; $("fbSend").disabled = false;
+    dlg.showModal(); $("fbTopic").focus();
+  };
+  for (const b of document.querySelectorAll("[data-feedback]")) b.addEventListener("click", open);
+  $("fbCancel").addEventListener("click", () => dlg.close());
+  $("fbClose").addEventListener("click", () => dlg.close());
+  $("fbForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const err = $("fbErr"); err.hidden = true;
+    if (!$("fbTopic").value) { err.textContent = "Choose what it is about."; err.hidden = false; return; }
+    $("fbSend").disabled = true;
+    try {
+      const r = await fetch("/feedback", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(Object.assign({ topic: $("fbTopic").value, message: $("fbMsg").value }, where)) });
+      const d = await r.json();
+      if (d.error) { err.textContent = d.error; err.hidden = false; $("fbSend").disabled = false; return; }
+      $("fbForm").reset(); $("fbForm").hidden = true; $("fbThanks").hidden = false; $("fbClose").focus();
+    } catch (x) { err.textContent = "It could not be sent just now. Please try again."; err.hidden = false; $("fbSend").disabled = false; }
+  });
+})();
+</script>

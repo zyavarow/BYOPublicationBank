@@ -1,7 +1,7 @@
 {# The owner console header: a dark bar, shown to the installation owner on every page outside an organization. #}
 {% set p = request.url.path %}
 {% set tabs = [('/', 'Organizations', p in ('/', '/orgs/new')), ('/admin/allowlist', 'Access', p.startswith('/admin/allowlist')), ('/admin/keys', 'API keys', p.startswith('/admin/keys')),
-               ('/admin/erase', 'Data requests', p.startswith('/admin/erase')), ('/admin/exports', 'Exports', p.startswith('/admin/exports'))] %}
+               ('/admin/erase', 'Data requests', p.startswith('/admin/erase')), ('/admin/exports', 'Exports', p.startswith('/admin/exports')), ('/admin/feedback', 'Feedback', p.startswith('/admin/feedback'))] %}
 <header class="ownerhead">
   <div class="ownerinner">
     <div class="orgrow">
@@ -9,6 +9,7 @@
       <div class="orgmeta">
         <span class="betabadge">Beta</span>
         <span class="rolechip">Owner</span>
+        <button type="button" class="acctbtn fbbtn" data-feedback aria-haspopup="dialog">Feedback</button>
         <a class="acctbtn" href="/account"{% if p == '/account' %} aria-current="page"{% endif %}>My account</a>
       </div>
     </div>

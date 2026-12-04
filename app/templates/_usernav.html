@@ -1,5 +1,6 @@
 {# The My account button in the plain top bar (pages outside an organization). Sign out lives on the My account page. #}
 {% if request.state.user %}
 <span class="betabadge">Beta</span>
+<button type="button" class="acctbtn fbbtn" data-feedback aria-haspopup="dialog">Feedback</button>
 <a class="acctbtn" href="/account"{% if request.url.path == '/account' %} aria-current="page"{% endif %}>My account</a>
 {% endif %}

@@ -42,6 +42,7 @@
     <div class="orgmeta">
       <span class="betabadge">Beta</span>
       <span class="rolechip">{{ role_label(u, f) }}</span>
+      <button type="button" class="acctbtn fbbtn" data-feedback aria-haspopup="dialog">Feedback</button>
       <a class="acctbtn" href="/account?org={{ f }}"{% if request.url.path == '/account' %} aria-current="page"{% endif %}>My account</a>
     </div>
   </div>

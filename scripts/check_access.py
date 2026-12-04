@@ -81,7 +81,7 @@ def main():
         expect("member cannot change the API key", "POST", f"/org/{f}/apikey/test", a.member, (403,))
         expect("member cannot see people", "GET", f"/org/{f}/people", a.member, (403,))
         expect("member cannot get the registry", "GET", "/admin/schema-registry.xlsx", a.member, (403,))
-        for page in ("/admin/exports", "/admin/allowlist", "/admin/keys", "/admin/erase"):        # owner console
+        for page in ("/admin/exports", "/admin/allowlist", "/admin/keys", "/admin/erase", "/admin/feedback", "/admin/feedback.md", "/admin/feedback.json"):        # owner console
             expect(f"member cannot open {page}", "GET", page, a.member, (403,))
         expect("member cannot make an organization", "POST", "/orgs/new", a.member, (403,))
         expect("member cannot open the new-organization page", "GET", "/orgs/new", a.member, (403,))
@@ -108,7 +108,7 @@ def main():
         expect("admin can open Finish setup (or is sent on to Ask once launched)", "GET", f"/org/{f}/finish-setup", a.admin, (200, 303))
         expect("admin cannot make an organization", "POST", "/orgs/new", a.admin, (403,))
         expect("admin cannot get the registry", "GET", "/admin/schema-registry.xlsx", a.admin, (403,))
-        for page in ("/admin/exports", "/admin/allowlist", "/admin/keys", "/admin/erase"):        # owner console
+        for page in ("/admin/exports", "/admin/allowlist", "/admin/keys", "/admin/erase", "/admin/feedback", "/admin/feedback.md", "/admin/feedback.json"):        # owner console
             expect(f"admin cannot open {page}", "GET", page, a.admin, (403,))
     sys.exit(1 if bad else 0)
 

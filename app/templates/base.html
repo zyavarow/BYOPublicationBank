@@ -31,6 +31,7 @@
 </main>
 <footer class="sitefoot"><span class="betabadge">Beta</span>
   <a href="/legal/member-terms">Member Terms</a> · <a href="/legal/privacy-notice">Privacy Notice</a> · <a href="/legal/service-providers">Service Providers</a></footer>
+{% if request.state.user %}{% include "_feedback.html" %}{% endif %}
 <script src="{{ static_v('js/progress.js') }}"></script>
 </body>
 </html>

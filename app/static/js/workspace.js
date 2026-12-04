@@ -89,6 +89,7 @@
   function renderAnswer(r) {
     const a = r.answer, box = $("answer");
     box.textContent = "";
+    document.body.dataset.fbContext = `Question${r.id ? " #" + r.id : ""} on screen: ${r.question || ""}`.slice(0, 1200);   // for the Feedback form
     box.appendChild(el("div", "eyebrow link", "Your question"));
     box.appendChild(el("h1", "qshow", r.question));
     const lvl = a.confidence.toLowerCase();

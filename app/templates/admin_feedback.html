@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Feedback · Owner console · BYO Publication Bank{% endblock %}
+{% block body %}
+<div class="eyebrow link step-eyebrow">Owner console</div>
+<h1>Feedback</h1>
+<p class="lede">What people sent with the Feedback button, newest first. Each note says which page it came from, so you can see what it is about.</p>
+{% if msg %}<div class="flash" role="status">{{ msg }}</div>{% endif %}
+
+<div class="libsummary">
+  <nav class="chips" aria-label="Show">
+    {% for k, label in (('new', 'New'), ('done', 'Done'), ('all', 'All')) %}
+    <a class="chip{{ ' mine' if status == k }}" href="/admin/feedback?status={{ k }}"{% if status == k %} aria-current="page"{% endif %}>{{ label }}{% if k != 'all' %} ({{ counts.get(k, 0) }}){% endif %}</a>
+    {% endfor %}
+  </nav>
+  <a class="lnk" href="/admin/feedback.md?status={{ status }}">Download for Claude (.md)</a>
+  <a class="lnk" href="/admin/feedback.json?status={{ status }}">Download (.json)</a>
+</div>
+<p class="secnote">To have Claude read it: download the .md file into the project's <code>data/feedback</code> folder (it is never put on GitHub), or run <code>scripts/feedback_export.py</code>.</p>
+
+{% if not rows %}<p class="plain">{{ 'No new feedback.' if status == 'new' else 'Nothing here yet.' }}</p>{% endif %}
+{% for d in rows %}
+<section class="sec fbnote">
+  <div class="titlerow"><h2>{{ d.topic_label }}</h2><span class="hint">#{{ d.id }} · {{ d.created_at.strftime('%b %d, %Y %H:%M').replace(' 0', ' ') }} UTC</span></div>
+  <dl class="fbmeta">
+    <dt>Where</dt><dd>{{ d.where }}{% if d.org %} · {{ org_names.get(d.org, d.org) }}{% endif %} <code class="fbpath">{{ d.page }}</code></dd>
+    <dt>Who</dt><dd>{{ d.name or '(deleted account)' }}{% if d.role %} · {{ d.role }}{% endif %}{% if d.email and d.email != d.name %} <span class="hint">{{ d.email }}</span>{% endif %}</dd>
+    {% if d.screen_width %}<dt>Screen</dt><dd>{{ d.screen_width }} px wide{{ ' (phone)' if d.screen_width < 600 }}</dd>{% endif %}
+    {% if d.context %}<dt>Context</dt><dd>{{ d.context }}</dd>{% endif %}
+  </dl>
+  <p class="plain fbmsg">{{ d.message }}</p>
+  {% if d.owner_note %}<p class="hint">Your note: {{ d.owner_note }}</p>{% endif %}
+  <form method="post" action="/admin/feedback/{{ d.id }}" class="web-row end">
+    <input type="hidden" name="back" value="{{ status }}">
+    {% if d.status == 'new' %}
+      <div class="g2"><label class="lab" for="note{{ d.id }}">Note (optional)</label><input type="text" id="note{{ d.id }}" name="note" maxlength="1000" placeholder="e.g. fixed on Test, Dec 4"></div>
+      <input type="hidden" name="status" value="done"><button class="btn small line" type="submit">Mark done</button>
+    {% else %}
+      <span class="hint">Done {{ d.done_at.strftime('%b %d').replace(' 0', ' ') if d.done_at }}</span>
+      <input type="hidden" name="status" value="new"><button class="linkbtn" type="submit">Mark as new again</button>
+    {% endif %}
+  </form>
+</section>
+{% endfor %}
+<style>
+.libsummary { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; align-items: center; margin: 1rem 0 .5rem; }
+.libsummary .chip { text-decoration: none; }
+.fbmeta { display: grid; grid-template-columns: max-content 1fr; gap: .2rem 1rem; margin: .5rem 0; font-size: 15px; }
+.fbmeta dt { font: 500 11px var(--mono); text-transform: uppercase; letter-spacing: .06em; color: var(--faint); padding-top: 3px; }
+.fbmeta dd { margin: 0; overflow-wrap: anywhere; }
+.fbpath { font-size: 13px; color: var(--faint); overflow-wrap: anywhere; }
+.fbmsg { white-space: pre-wrap; overflow-wrap: anywhere; border-left: 3px solid var(--line); padding-left: 12px; }
+</style>
+{% endblock %}

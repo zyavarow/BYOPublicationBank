@@ -1,0 +1,23 @@
+{# The owner console header: a dark bar, shown to the installation owner on every page outside an organization. #}
+{% set p = request.url.path %}
+{% set tabs = [('/', 'Organizations', p in ('/', '/orgs/new')), ('/admin/allowlist', 'Access', p.startswith('/admin/allowlist')), ('/admin/keys', 'API keys', p.startswith('/admin/keys')),
+               ('/admin/erase', 'Data requests', p.startswith('/admin/erase')), ('/admin/exports', 'Exports', p.startswith('/admin/exports'))] %}
+<header class="ownerhead">
+  <div class="ownerinner">
+    <div class="orgrow">
+      <a class="ownertitle" href="/">Owner console</a>
+      <div class="orgmeta">
+        <span class="betabadge">Beta</span>
+        <span class="rolechip">Owner</span>
+        <a class="acctbtn" href="/account"{% if p == '/account' %} aria-current="page"{% endif %}>My account</a>
+      </div>
+    </div>
+    <nav class="orgtabs" aria-label="Owner console">
+      <ul>
+      {% for href, label, on in tabs %}
+        <li><a href="{{ href }}"{% if on %} class="on" aria-current="page"{% endif %}>{{ label }}</a></li>
+      {% endfor %}
+      </ul>
+    </nav>
+  </div>
+</header>

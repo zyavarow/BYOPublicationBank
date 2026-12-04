@@ -156,6 +156,6 @@
     try { const d = await (await fetch(`/org/${folder}/drafts/${b.dataset.id}`)).json(); if (d.error) showErr(d.error); else { setTab(d.draft.kind); show(d.draft); } } catch (e) { showErr("Could not open that draft."); }
   });
 
-  // opened from a paper link (for example "Draft outreach" on the New papers page)
+  // opened from a paper link (for example "Draft outreach" in Papers > Saved searches)
   if (root.dataset.paper && root.dataset.paper !== "0") choose(kind === "social" ? "s" : "o", root.dataset.paper);
 })();

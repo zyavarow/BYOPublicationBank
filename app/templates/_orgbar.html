@@ -22,6 +22,7 @@
   'settings': [('look', 'Look', o ~ '/step/1'), ('schema', 'Extraction schema', o ~ '/step/4'), ('sample', 'Sample check', o ~ '/step/5'),
                ('answers', 'Answers and spending', o ~ '/settings/answers'), ('connections', 'Connections', o ~ '/settings/connections')] if is_admin else [],
 }.get(active, []) %}
+{% if u and u.is_super %}<div class="ownerstrip" role="note"><div class="ownerinner"><span>Owner view: you're inside {{ org.name }}.</span><a class="ownerback" href="/">Back to owner console</a></div></div>{% endif %}
 <header class="orghead">
   <div class="orgrow">
     <div class="orgid">

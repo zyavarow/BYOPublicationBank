@@ -14,6 +14,7 @@
 {% set here = {'/step/1': ('settings', 'look'), '/step/2': ('papers', 'add'), '/step/3': ('papers', 'cleanup'), '/step/4': ('settings', 'schema'), '/step/5': ('settings', 'sample'),
                '/settings/answers': ('settings', 'answers'), '/settings/connections': ('settings', 'connections')}.get(request.url.path[('/org/' ~ org.folder)|length:], ('', '')) %}
 {% from "_orgbar.html" import orgbar with context %}{{ orgbar(org, here[0], '', here[1]) }}
+{% elif request.state.user and request.state.user.is_super %}{% include "_ownerbar.html" %}
 {% else %}<header class="topbar">
   {% set on_home = request.url.path == "/" %}
   <div class="barleft">

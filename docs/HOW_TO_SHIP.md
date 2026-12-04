@@ -51,4 +51,4 @@ Railway: Postgres service (production) > Backups > create a backup, or from your
    .venv/Scripts/python.exe scripts/seed_test.py --ids data/test_sample_ids.json --owner you+owner@gmail.com --admin you+admin@gmail.com --member you+member@gmail.com
    ```
    It asks for the **Test** database's public address (hidden). It refuses to run on a database that already holds papers or questions.
-5. On the Test site: Home > Move an organization, folder `dada2`, import the DADA2 settings zip.
+5. On the Test site: Owner console > Exports > Move an organization, folder `dada2`, import the DADA2 settings zip.

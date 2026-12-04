@@ -279,6 +279,12 @@ def home(request: Request, msg: str = "", err: str = ""):
     return _page(request, "home.html", orgs=cards, can_create=can_create, flash=msg or err, flash_error=bool(err))
 
 
+@app.get("/admin/exports", response_class=HTMLResponse)
+def admin_exports(request: Request, msg: str = "", err: str = ""):
+    """Owner console > Exports: the schema registry and terms acceptances downloads, and moving an organization's settings in or out."""
+    return _page(request, "admin_exports.html", orgs=orgs.list_orgs(), flash=err or msg, flash_error=bool(err))
+
+
 @app.get("/admin/schema-registry.xlsx")
 def schema_registry():
     """Back-end overview (Excel): the standard categories and what each organization has customized."""
@@ -302,18 +308,18 @@ def org_bundle_upload(request: Request, folder: str = Form(""), file: UploadFile
     """Bring an organization's settings in from another installation. Also makes sure it has a row in the database."""
     folder = folder.strip().lower()
     if file is None:
-        return RedirectResponse("/?msg=Choose+a+settings+zip+first", status_code=303)
+        return RedirectResponse("/admin/exports?err=Choose+a+settings+zip+first.", status_code=303)
     try:
         written = bundle.import_bundle(folder, file.file.read(bundle.MAX_BYTES + 1))
     except ValueError as e:
-        return RedirectResponse("/?msg=" + quote_plus(str(e)), status_code=303)
+        return RedirectResponse("/admin/exports?err=" + quote_plus(str(e)), status_code=303)
     cfg = orgs.load(folder)
     with connect() as conn:
         slug = cfg["db_slug"] or cfg["name"]
         conn.execute("INSERT INTO organizations (slug, name) VALUES (%s, %s) ON CONFLICT (slug) DO NOTHING", (slug, cfg["name"]))
         auth.audit(conn, request.state.user["id"], "bundle_imported", f"{folder}: {len(written)} files")
         conn.commit()
-    return RedirectResponse(f"/?msg={quote_plus(f'Imported {len(written)} files for {cfg['name']}.')}", status_code=303)
+    return RedirectResponse(f"/admin/exports?msg={quote_plus(f'Imported {len(written)} files for {cfg['name']}.')}", status_code=303)
 
 
 @app.get("/orgs/new", response_class=HTMLResponse)

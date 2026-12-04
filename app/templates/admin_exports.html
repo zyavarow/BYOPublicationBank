@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Exports · Owner console · BYO Publication Bank{% endblock %}
+{% block body %}
+<div class="eyebrow link step-eyebrow">Owner console</div>
+<h1>Exports</h1>
+<p class="lede">Downloads that cover every organization, and moving one organization's settings to or from another copy of the site.</p>
+
+<section class="sec">
+  <h2>Schema registry</h2>
+  <p class="secnote">An Excel workbook of the standard categories, plus what each organization has customized: options added or removed, reworded instructions, custom categories, removed categories and gene lists.</p>
+  <a class="btn small line" href="/admin/schema-registry.xlsx">Download the schema registry (Excel) ↓</a>
+</section>
+
+<section class="sec">
+  <h2>Terms acceptances</h2>
+  <p class="secnote">Who agreed to which version of the Member Terms and Organization Agreement, and when.</p>
+  <a class="btn small line" href="/admin/terms-acceptances.csv">Download terms acceptances (CSV) ↓</a>
+</section>
+
+<section class="sec last">
+  <h2>Move an organization</h2>
+  <p class="secnote">Settings only (name, colors, logo, schema, proposal): never the key, the papers or the database. Use it to copy an organization to a hosted copy of the site, or to hand it over.</p>
+  <div class="btnrow">{% for o in orgs %}<a class="btn small line" href="/admin/org-bundle/{{ o.folder }}.zip">Download {{ o.name }} settings ↓</a>{% endfor %}</div>
+  <form method="post" action="/admin/org-bundle" enctype="multipart/form-data" class="web-row center">
+    <input type="text" name="folder" class="w200" placeholder="folder name, e.g. exd" pattern="[a-z0-9][a-z0-9-]*" maxlength="40" required aria-label="Folder name">
+    <input type="file" name="file" accept=".zip" required aria-label="Settings file">
+    <button class="btn small" type="submit">Import settings ↑</button>
+  </form>
+</section>
+{% endblock %}

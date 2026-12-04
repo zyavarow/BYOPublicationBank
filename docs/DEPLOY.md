@@ -27,7 +27,7 @@ On the laptop, in the project folder:
 ```
 Writes `data/backups/<name>_for_host.dump`: the database without this laptop's accounts.
 
-Start the app locally, open the home page, and under **Move an organization** press **Download EXD settings**. That is a zip of the organization's name, colors, logo and template. It never contains a key.
+Start the app locally, open Owner console > **Exports**, and under **Move an organization** press **Download EXD settings**. That is a zip of the organization's name, colors, logo and template. It never contains a key.
 
 ## 3. Create the database FIRST, and load it
 
@@ -59,7 +59,7 @@ The order matters: the app creates empty tables the moment it starts, and a back
 ## 5. Create the owner account and bring in the settings
 
 1. Open the site. It asks for the first account: your name, email, a password (at least 10 characters) and the **setup code** from step 4.
-2. On the home page, under **Move an organization**, type the folder name `exd`, choose the settings zip, and press **Import settings**.
+2. In Owner console > **Exports**, under **Move an organization**, type the folder name `exd`, choose the settings zip, and press **Import settings**.
 3. Open the EXD workspace and ask one Quick question to confirm everything works (about 1 cent).
 4. Under **People**, invite the foundation's staff. You get a link to send them yourself; the link works once. Administrators set things up and can see questions; members only use the workspace.
 

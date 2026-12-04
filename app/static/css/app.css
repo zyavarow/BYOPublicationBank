@@ -310,6 +310,25 @@ blockquote cite { display: block; font-style: normal; font: 500 11px var(--mono)
 .orgtabs a:hover { text-decoration: none; border-bottom-color: var(--line); }
 .orgtabs a.on { border-bottom-color: var(--primary); font-weight: 600; }
 .acctbtn:focus-visible, .orgtabs a:focus-visible, .orgsubtabs a:focus-visible { outline-offset: -2px; }
+/* owner console: a dark bar, so the owner always knows they are outside any organization */
+.ownerhead { background: var(--ink); color: #F7F4EC; }
+.ownerinner { max-width: 1240px; margin: 0 auto; padding: 18px 40px 0; }
+.ownertitle { font-family: var(--serif); font-size: 24px; font-weight: 600; color: #F7F4EC; letter-spacing: -.01em; }
+.ownertitle:hover { text-decoration: none; }
+.ownerhead .betabadge { color: #F2C9A8; border-color: #F2C9A8; }
+.ownerhead .rolechip { background: #F7F4EC; color: var(--ink); }
+.ownerhead .acctbtn { color: #F7F4EC; border-color: #F7F4EC; }
+.ownerhead .acctbtn:hover, .ownerhead .acctbtn[aria-current] { background: #F7F4EC; color: var(--ink); }
+.ownerhead .orgtabs { border-bottom: 0; }
+.ownerhead .orgtabs a { color: #F7F4EC; }
+.ownerhead .orgtabs a:hover { border-bottom-color: #8F887A; }
+.ownerhead .orgtabs a.on { border-bottom-color: #F7F4EC; }
+.ownerhead :focus-visible { outline-color: #F7F4EC; }
+.ownerstrip { background: var(--ink); color: #F7F4EC; font-size: 15px; }
+.ownerstrip .ownerinner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding-top: 8px; padding-bottom: 8px; }
+.ownerback { font-family: var(--mono); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: #F7F4EC; border: 1px solid #F7F4EC; padding: 6px 10px 5px; line-height: 1; white-space: nowrap; }
+.ownerback:hover { background: #F7F4EC; color: var(--ink); text-decoration: none; }
+.ownerstrip :focus-visible { outline-color: #F7F4EC; }
 .orgsubtabs { border-bottom: 1px solid var(--line); }
 .setupstrip { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
 .setupstrip a { font-family: var(--mono); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--link); }
@@ -441,7 +460,7 @@ blockquote cite { display: block; font-style: normal; font: 500 11px var(--mono)
 
 /* narrower windows */
 @media (max-width: 1100px) {
-  .page, .topbar, .orghead { padding-left: 24px; padding-right: 24px; }
+  .page, .topbar, .orghead, .ownerinner { padding-left: 24px; padding-right: 24px; }
   .page:has(> .toc) { display: block; }
   .toc { display: none; }
   .stepline { display: block; margin-bottom: 18px; padding: 10px 0; border-top: 1px solid var(--ink); border-bottom: 1px solid var(--line); }
@@ -457,7 +476,7 @@ blockquote cite { display: block; font-style: normal; font: 500 11px var(--mono)
 }
 @media (max-width: 600px) {
   html { font-size: 16px; }
-  .page, .topbar, .orghead { padding-left: 16px; padding-right: 16px; }
+  .page, .topbar, .orghead, .ownerinner { padding-left: 16px; padding-right: 16px; }
   .orghead { padding-top: 16px; } .orgtabs { margin-top: 14px; } .orgtabs ul { gap: 0 22px; flex-wrap: wrap; } .wsname { font-size: 21px; }
   .page { padding-top: 22px; }
   .card { padding: 18px; }

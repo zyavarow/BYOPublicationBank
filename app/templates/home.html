@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Organizations · BYO Publication Bank{% endblock %}
 {% block body %}
-<div class="eyebrow link step-eyebrow">{{ 'This installation' if request.state.user.is_super else 'Your organizations' }}</div>
+<div class="eyebrow link step-eyebrow">{{ 'Owner console' if request.state.user.is_super else 'Your organizations' }}</div>
 <h1>Organizations</h1>
 <p class="lede">Each organization has its own publication bank, extraction schema and library to ask. Open one{% if can_create %}, or start a new one{% endif %}.</p>
 <div class="org-grid">
@@ -26,31 +26,6 @@
   <form method="post" action="/orgs/new" class="newrow">
     <input type="text" name="name" placeholder="Organization name" maxlength="120" required aria-label="Organization name">
     <button class="btn small" type="submit">Create</button>
-  </form>
-</section>
-{% endif %}
-{% if request.state.user.is_super %}
-<section class="sec">
-  <h2>Back end</h2>
-  <p class="secnote">An Excel workbook of the standard categories, plus what each organization has customized: options added or removed, reworded instructions, custom categories, removed categories and gene lists.</p>
-  <a class="btn small line" href="/admin/schema-registry.xlsx">Download the schema registry (Excel) ↓</a>
-  <p class="secnote">Who agreed to which version of the Member Terms and Organization Agreement, and when.</p>
-  <a class="btn small line" href="/admin/terms-acceptances.csv">Download terms acceptances (CSV) ↓</a>
-  <p class="secnote">Who may create a publication bank during the beta, requests for access, and blocked attempts.</p>
-  <a class="btn small line" href="/admin/allowlist">Manage approved addresses →</a>
-  <p class="secnote">Which organizations use their own Anthropic key and which use the shared one, with a free check that each key still works.</p>
-  <a class="btn small line" href="/admin/keys">Check API keys →</a>
-  <p class="secnote">When someone asks to have their information deleted: look up what is held about them and delete it.</p>
-  <a class="btn small line" href="/admin/erase">Delete a person's information →</a>
-</section>
-<section class="sec last">
-  <h2>Move an organization</h2>
-  <p class="secnote">Settings only (name, colors, logo, schema, proposal): never the key, the papers or the database. Use it to copy an organization to a hosted installation, or to hand it over.</p>
-  <div class="btnrow">{% for o in orgs %}<a class="btn small line" href="/admin/org-bundle/{{ o.folder }}.zip">Download {{ o.name }} settings ↓</a>{% endfor %}</div>
-  <form method="post" action="/admin/org-bundle" enctype="multipart/form-data" class="web-row center">
-    <input type="text" name="folder" class="w200" placeholder="folder name, e.g. exd" pattern="[a-z0-9][a-z0-9-]*" maxlength="40" required aria-label="Folder name">
-    <input type="file" name="file" accept=".zip" required aria-label="Settings file">
-    <button class="btn small" type="submit">Import settings ↑</button>
   </form>
 </section>
 {% endif %}

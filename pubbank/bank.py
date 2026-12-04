@@ -8,6 +8,48 @@ import re as _re
 # work, but the Add papers page warns. One installation can raise it with the PUBBANK_MAX_PAPERS setting.
 MAX_PAPERS = int(_os.environ.get("PUBBANK_MAX_PAPERS") or 5000)
 
+# A file name that says "supplement": Supplement 1, Suppl Fig 2, Supplementary Data, _appendix, mmc1, ESM, SI (but not "Suppression of...").
+SUPP_FILENAME = _re.compile(r"(?i)(?<![a-z])(supp(l|lement|lemental|lementary)?|appendix|mmc\d+|esm\d*|si)(?![a-z])")
+
+
+def looks_like_supplement(filename):
+    return bool(SUPP_FILENAME.search(_re.sub(r"\.pdf$", "", filename or "", flags=_re.I)))
+
+
+def fix_supplement_keepers(conn, org_id):
+    """When a paper and its supplement share a PubMed ID or DOI, the copy kept must be the paper. Older imports kept the longest
+    file, which could be the supplement (an NEJM appendix is longer than the letter it belongs to), leaving the paper itself out of
+    the bank as a 'duplicate'. Swaps such pairs. Returns how many papers were restored."""
+    rows = conn.execute("""SELECT k.id, k.filename, d.id, d.filename, coalesce(d.char_count, 0) FROM papers k
+                           JOIN papers d ON d.duplicate_of = k.id AND d.parse_status = 'ok'
+                           WHERE k.org_id = %s AND k.duplicate_of IS NULL""", (org_id,)).fetchall()
+    best = {}
+    for kid, kname, did, dname, chars in rows:
+        if looks_like_supplement(kname) and not looks_like_supplement(dname) and chars > best.get(kid, (None, None, -1))[2]:
+            best[kid] = (did, dname, chars)
+    for kid, (did, dname, _chars) in best.items():
+        conn.execute("UPDATE papers SET duplicate_of = %s, duplicate_reason = %s WHERE duplicate_of = %s AND id <> %s",
+                     (did, f"same paper as '{dname}'", kid, did))
+        conn.execute("UPDATE papers SET duplicate_of = %s, duplicate_reason = %s WHERE id = %s", (did, f"supplement of '{dname}'", kid))
+        conn.execute("UPDATE papers SET duplicate_of = NULL, duplicate_reason = NULL WHERE id = %s", (did,))
+    return len(best)
+
+
+def repair_supplement_keepers_once(conn):
+    """Run fix_supplement_keepers for every organization once per database (recorded like a migration), then recompute the bank."""
+    marker = "015_supplement_keepers_py"
+    if conn.execute("SELECT 1 FROM schema_migrations WHERE version = %s", (marker,)).fetchone():
+        return 0
+    n = 0
+    for (oid,) in conn.execute("SELECT DISTINCT org_id FROM papers").fetchall():
+        fixed = fix_supplement_keepers(conn, oid)
+        if fixed:
+            apply_rules(conn, oid)
+            n += fixed
+    conn.execute("INSERT INTO schema_migrations (version) VALUES (%s) ON CONFLICT DO NOTHING", (marker,))
+    conn.commit()
+    return n
+
 
 def clean_title(t):
     """Titles from PubMed sometimes carry markup such as <sup>6</sup> or &lt;; show them as plain text."""
@@ -107,6 +149,7 @@ WHERE org_id = %s
 
 def apply_rules(conn, org_id):
     """Recompute papers.in_bank / bank_reason for one organization (respects the reviewer's Keep / Exclude decisions)."""
+    fix_supplement_keepers(conn, org_id)
     conn.execute("UPDATE papers SET source = 'pdf' WHERE org_id = %s AND source IS NULL", (org_id,))
     conn.execute("UPDATE papers SET text_level = 'full_text' WHERE org_id = %s AND source = 'pdf' AND text_level IS NULL AND parse_status = 'ok'",
                  (org_id,))

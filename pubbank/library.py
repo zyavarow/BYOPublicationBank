@@ -25,7 +25,7 @@ PER_PAGE = 50
 PUBMED_BATCH = 200
 PMC_BATCH = 20
 XLINK = "{http://www.w3.org/1999/xlink}href"
-SUPP_FILENAME = re.compile(r"(?i)(supp|appendix|\bmmc\d|\besm\d|\bsi\b)")
+from pubbank.bank import SUPP_FILENAME  # noqa: E402,F401  (one definition of a supplement-like file name)
 SORTS = {"added": "Date added (newest first)", "published": "Date published (newest first)", "title": "Title (A-Z)", "author": "First author (A-Z)"}
 TEXT_KINDS = {"pdf": "PDF", "fulltext": "Full text (PubMed Central or Europe PMC)", "abstract": "Abstract only"}
 

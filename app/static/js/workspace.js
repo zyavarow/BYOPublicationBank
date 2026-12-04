@@ -132,7 +132,7 @@
     up.type = down.type = "button";
     const more = el("div", "fbmore");
     const ta = el("textarea"); ta.rows = 2; ta.maxLength = 1000; ta.setAttribute("aria-label", "Comment (optional)");
-    ta.placeholder = "Anything to add? (optional) Please don't include identifiable health information.";
+    ta.placeholder = "Anything to add? (optional)";
     const send = el("button", "btn small", "Send feedback"); send.type = "button";
     const note = el("span", "filenote", "");
     let rating = "";

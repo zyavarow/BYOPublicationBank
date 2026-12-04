@@ -4,6 +4,8 @@ import re
 
 from rapidfuzz import fuzz
 
+from pubbank.bank import looks_like_supplement
+
 
 def _norm(s):
     return " ".join(re.sub(r"[^a-z0-9 ]+", " ", (s or "").lower()).split())
@@ -44,8 +46,9 @@ def dedupe_org(conn, org_id):
         groups.setdefault(find(r["id"]), []).append(r)
 
     def rank(r):
+        """The copy kept: one that was read, then the paper rather than its supplement (which can be longer), then the most text."""
         zotero_copy = bool(re.search(r"-\d+\.pdf$", r["filename"], re.I))
-        return (r["parse_status"] != "ok", -(r["char_count"] or 0), zotero_copy, r["id"])
+        return (r["parse_status"] != "ok", looks_like_supplement(r["filename"]), -(r["char_count"] or 0), zotero_copy, r["id"])
 
     canon = set()
     for members in groups.values():

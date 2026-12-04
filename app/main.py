@@ -217,6 +217,10 @@ def run_migrations():
         applied = migrations.run(conn)
     if applied:
         print("Applied database migrations:", ", ".join(applied))
+    with connect() as conn:                        # once per database: papers left out because their supplement was kept instead
+        restored = bank.repair_supplement_keepers_once(conn)
+    if restored:
+        print(f"Restored {restored} papers whose supplement had been kept in their place")
     with connect() as conn:                        # pgvector (database-side search): set up when the database offers it; harmless where it does not
         if pgvec.ensure_schema(conn):
             threading.Thread(target=_pgvector_catch_up, daemon=True).start()

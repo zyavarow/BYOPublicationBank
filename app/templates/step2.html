@@ -1,9 +1,7 @@
 {% extends "base.html" %}
-{% from "_steps.html" import steps %}
-{% block title %}Setup 2 · Publication bank · BYO Publication Bank{% endblock %}
+{% block title %}Add papers · Papers · {{ org.name }} · BYO Publication Bank{% endblock %}
 {% block body %}
-{{ steps(org, 2) }}
-<div class="eyebrow link step-eyebrow">Step two</div>
+<div class="eyebrow link step-eyebrow">Papers</div>
 <h1>Build the publication bank</h1>
 {% if flash %}<div class="flash{{ ' err' if flash_error }}" role="{{ 'alert' if flash_error else 'status' }}">{{ flash }}</div>{% endif %}
 <p class="lede">Three ways in. Use whichever matches what you have, and mix them freely: each paper is added once, even if it arrives by more than one route.</p>
@@ -83,7 +81,7 @@
         <div class="actions"><span class="count" id="pmidCount">0 IDs detected</span><button type="button" class="btn small" id="pmidGo" disabled>Fetch &amp; add</button></div>
         <div class="hint" id="pmidTime"></div>
       </div>
-      {% with back = 'step2' %}{% include "_ncbi.html" %}{% endwith %}
+      {% if not ncbi.email %}<div class="flash err" role="alert">PubMed needs this organization's contact email before papers can be fetched. Add it in <a href="/org/{{ org.folder }}/settings/connections#ncbiBox">Settings &gt; Connections</a>.</div>{% endif %}
       <div class="proscons">
         <div><h3>Good for</h3><ul>
           <li>The simplest start: paste a list, no files.</li>
@@ -149,9 +147,87 @@
   {% endif %}
 </section>
 
+<div id="launchRoot" data-folder="{{ org.folder }}">
+<div class="flash err" id="launchErr" hidden></div>
+<section class="sec stack" id="runCard">
+  <h2>Read the whole library</h2>
+  <p class="plain nomargin">Every paper in the bank is read once with the extraction schema (Settings &gt; Extraction schema), using Anthropic's half-price Batch service. Nothing is read or charged until you press Start.</p>
+  <div id="runIdle">
+    <div><button type="button" class="btn small line" id="priceBtn" {{ 'disabled' if not has_schema }}>Work out the price</button> <span class="filenote" id="priceNote"></span></div>
+    <div class="inputbox mt-m" id="priceBox" hidden>
+      <table class="stbl" id="priceTbl"></table>
+      <div class="hint" id="priceHint"></div>
+      <div class="web-row center mt-m"><label class="lab nomargin" for="limit">Spending limit $</label>
+        <input type="number" id="limit" class="w100" min="1" step="1"></div>
+      <div class="hint">The run stops and submits nothing more if the cost so far reaches this. Your Anthropic workspace may have its own, lower monthly limit: check it first.</div>
+      <label class="check mt-s"><input type="checkbox" id="runConfirm"> I understand this will cost about <span id="confExp"></span>, and I want to read all <span id="confN"></span> papers.</label>
+      <div class="actions end mt-s"><button type="button" class="btn" id="startBtn" disabled>Start reading the library</button></div>
+    </div>
+  </div>
+  <div id="runLive" hidden class="inputbox">
+    <div class="jobhead"><strong id="runMsg">Starting…</strong><span id="runMeta"></span></div>
+    <div class="bar indet" id="runBar"><div class="fill" id="runFill"></div></div>
+    <div class="hint" id="runHint">Anthropic runs the batch; each round usually finishes within an hour (it can take up to a day). You can close this window: the app picks the run up again when you reopen it.</div>
+    <div class="actions spread mt-s"><span class="filenote" id="runDone"></span><button type="button" class="btn small line" id="cancelBtn">Cancel the run</button></div>
+  </div>
+</section>
+</div>
+
 <div class="footer">
-  <a class="btn ghost" href="/org/{{ org.folder }}/step/1">← Organization &amp; look</a>
-  <a class="btn" href="/org/{{ org.folder }}/step/3">Save &amp; continue: Clean up the publication bank →</a>
+  <a class="btn ghost" href="/org/{{ org.folder }}/step/1">← Look</a>
+  <a class="btn" href="/org/{{ org.folder }}/step/3">Save &amp; continue: Clean up →</a>
 </div>
 <script src="{{ static_v('js/step2.js') }}"></script>
+<script>
+(function () {
+  const folder = document.getElementById("launchRoot").dataset.folder;
+  const $ = (id) => document.getElementById(id);
+  const money = (x) => "$" + x.toFixed(x < 10 ? 2 : 0);
+  let est = null;
+  $("priceBtn").addEventListener("click", async () => {
+    $("priceBtn").disabled = true; $("priceNote").textContent = "Counting… this takes up to a minute for a large library.";
+    const r = await fetch(`/org/${folder}/launch/estimate`, { method: "POST" });
+    const d = await r.json();
+    $("priceBtn").disabled = false;
+    if (!r.ok) { $("priceNote").textContent = d.error; return; }
+    est = d; $("priceNote").textContent = "";
+    $("priceBox").hidden = false;
+    $("priceTbl").innerHTML = `<tr><th>${d.papers} papers · ${d.requests} reading requests</th><th>Price</th></tr>` +
+      `<tr><td>Batch service (used here, half price)</td><td>about ${money(d.expected)}, at most ${money(d.high)}</td></tr>` +
+      `<tr><td>Standard service, for comparison</td><td>about ${money(d.standard_expected)}</td></tr>`;
+    $("priceHint").textContent = "Estimated from the size of your papers. It assumes every paper needs all reading passes, so it leans high. 'At most' assumes no discount from re-used instructions.";
+    $("limit").value = Math.ceil(d.high); $("confExp").textContent = money(d.expected); $("confN").textContent = d.papers;
+  });
+  $("runConfirm").addEventListener("change", (e) => ($("startBtn").disabled = !e.target.checked));
+  $("startBtn").addEventListener("click", async () => {
+    $("startBtn").disabled = true;
+    const r = await fetch(`/org/${folder}/run/start`, { method: "POST", body: new URLSearchParams({ limit: $("limit").value, confirm: "yes" }) });
+    const d = await r.json();
+    if (!r.ok) { $("priceNote").textContent = d.error; $("runConfirm").checked = false; return; }
+    poll();
+  });
+  $("cancelBtn").addEventListener("click", async () => {
+    if (!confirm("Cancel the run? Anything Anthropic has already processed is still charged.")) return;
+    await fetch(`/org/${folder}/run/cancel`, { method: "POST" });
+    poll();
+  });
+  let timer = null;
+  async function poll() {
+    clearTimeout(timer);
+    let run = null;
+    try { run = (await (await fetch(`/org/${folder}/run/status`)).json()).run; } catch (e) { timer = setTimeout(poll, 15000); return; }
+    if (!run) return;
+    $("runLive").hidden = false; $("runIdle").hidden = run.status === "running";
+    const mins = Math.round((Date.now() - new Date(run.started)) / 60000);
+    $("runMsg").textContent = run.message || "Working…";
+    $("runMeta").textContent = `${run.papers} papers · started ${mins < 1 ? "just now" : mins + " min ago"} · cost so far ${money(run.cost)} of ${money(run.limit)} limit`;
+    const live = run.status === "running";
+    $("runBar").classList.toggle("indet", live); $("runFill").style.width = live ? "" : "100%";
+    $("cancelBtn").hidden = !live;
+    $("runDone").textContent = run.status === "done" ? "Finished. The answers are saved and ready for Ask the library." : run.status === "running" ? "" : "";
+    if (live) timer = setTimeout(poll, 20000);
+  }
+  poll();
+})();
+</script>
 {% endblock %}

@@ -131,7 +131,6 @@ def _brand_vars(org=None):
 
 templates.env.globals["brand_vars"] = _brand_vars
 
-STEP_TITLES = {}
 LOGO_MAX, GUIDE_MAX = 2 * 1024 * 1024, 20 * 1024 * 1024
 REFERENCE_MAX = 25 * 1024 * 1024
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
@@ -484,7 +483,7 @@ def step2(request: Request, folder: str, q: str = "", status: str = "", p: int =
         items, total, pages, p = bank.page(conn, oid, q.strip(), status, p)
         idx = search_index.status(conn, oid)
         ncbi_status = ncbi.status(conn, oid)
-    return _page(request, "step2.html", org=org, idx=idx, ncbi=ncbi_status, flash=err or msg, flash_error=bool(err), running_job=sources.running_import(oid), counts=counts, items=items, total=total, pages=pages, p=p, q=q, status=status,
+    return _page(request, "step2.html", org=org, idx=idx, ncbi=ncbi_status, has_schema=bool(samples.template_path(folder)), flash=err or msg, flash_error=bool(err), running_job=sources.running_import(oid), counts=counts, items=items, total=total, pages=pages, p=p, q=q, status=status,
                  statuses=bank.STATUS_LABELS)
 
 
@@ -719,7 +718,7 @@ def topic_ai(folder: str, confirm: str = Form("")):
     if confirm != "yes":
         return JSONResponse({"error": "Please confirm the cost first."}, status_code=400)
     if not apikey.has_key(folder):
-        return JSONResponse({"error": "No Anthropic API key is set. Add one on the Review & Launch page."}, status_code=400)
+        return JSONResponse({"error": "No Anthropic API key is set. Add one in Settings > Connections."}, status_code=400)
     disease = topic_disease(org)
     with connect() as conn:
         oid = _org_id(conn, org)
@@ -814,7 +813,7 @@ def sample_run(folder: str, sample_id: int = Form(...), confirm: str = Form(""))
     if confirm != "yes":
         return JSONResponse({"error": "Please confirm the cost first."}, status_code=400)
     if not apikey.has_key(folder):
-        return JSONResponse({"error": "No Anthropic API key is set. Add one on the Review & Launch page."}, status_code=400)
+        return JSONResponse({"error": "No Anthropic API key is set. Add one in Settings > Connections."}, status_code=400)
     with connect() as conn:
         oid = _org_id(conn, org)
         smp = samples.latest(conn, oid)
@@ -1041,7 +1040,7 @@ def schema_propose(folder: str, confirm: str = Form(""), feedback: str = Form(""
     if confirm != "yes":
         return JSONResponse({"error": "Please confirm the cost first."}, status_code=400)
     if not apikey.has_key(folder):
-        return JSONResponse({"error": "No Anthropic API key is set. Add one on the Review & Launch page."}, status_code=400)
+        return JSONResponse({"error": "No Anthropic API key is set. Add one in Settings > Connections."}, status_code=400)
     with connect() as conn:
         oid = _org_id(conn, org)
         est = schema_ai.estimate(conn, oid, folder, org, revising=bool(feedback.strip()))
@@ -1097,29 +1096,30 @@ def schema_approve(folder: str):
     return _schema_call(folder, go)
 
 
-@app.get("/org/{folder}/step/6", response_class=HTMLResponse)
-def step6(request: Request, folder: str):
+@app.get("/org/{folder}/step/6")
+def step6_old_address(folder: str):
+    """Setup step 6 was split into Settings > Answers and spending, Settings > Connections and Papers > Add papers (read the whole library)."""
+    return RedirectResponse(f"/org/{folder}/settings/answers", status_code=302)
+
+
+@app.get("/org/{folder}/settings/answers", response_class=HTMLResponse)
+def settings_answers(request: Request, folder: str):
+    """Settings > Answers and spending: default answer format, search depth, and the daily spending limit for questions."""
     org = _org_or_404(folder)
     if org is None:
         return HTMLResponse("Unknown organization", status_code=404)
-    v = schema_edit.view(folder)
-    score = None
+    return _page(request, "settings_answers.html", org=org, depths=schema_edit.depth_options())
+
+
+@app.get("/org/{folder}/settings/connections", response_class=HTMLResponse)
+def settings_connections(request: Request, folder: str, msg: str = "", err: str = ""):
+    """Settings > Connections: the organization's Anthropic API key and its PubMed contact email (and optional NCBI key)."""
+    org = _org_or_404(folder)
+    if org is None:
+        return HTMLResponse("Unknown organization", status_code=404)
     with connect() as conn:
-        oid = _org_id(conn, org)
-        counts = bank.counts(conn, oid)
-        idx = search_index.status(conn, oid)
-        extracted = conn.execute("SELECT count(DISTINCT paper_id) FROM extractions WHERE org_id = %s AND status = 'ok'", (oid,)).fetchone()[0]
-        if v is not None:
-            from pubbank.template import load_context
-            smp = samples.latest(conn, oid)
-            if smp and smp["status"] == "done":
-                score = samples.scorecard(conn, smp["id"], load_context(samples.template_path(folder)))
-    fields = {"standard": 0, "customized": 0, "custom": 0}
-    for c in (v["cards"] if v else []):
-        if c["include"]:
-            fields[c["kind"]] += 1
-    return _page(request, "step6.html", org=org, view=v, bank=counts, idx=idx, extracted=extracted, fields=fields, score=score, depths=schema_edit.depth_options(),
-                 approved=bool(v) and org["schema_approved"] == v["version"], key=apikey.status(folder))
+        ncbi_status = ncbi.status(conn, _org_id(conn, org))
+    return _page(request, "settings_connections.html", org=org, key=apikey.status(folder), ncbi=ncbi_status, flash=err or msg, flash_error=bool(err))
 
 
 def _ask_error(e, folder):
@@ -1231,7 +1231,7 @@ def run_start(folder: str, limit: float = Form(...), confirm: str = Form("")):
     if confirm != "yes":
         return JSONResponse({"error": "Please confirm the cost first."}, status_code=400)
     if not apikey.has_key(folder):
-        return JSONResponse({"error": "No Anthropic API key is set. Add one on the Review & Launch page."}, status_code=400)
+        return JSONResponse({"error": "No Anthropic API key is set. Add one in Settings > Connections."}, status_code=400)
     v = schema_edit.view(folder)
     if org["schema_approved"] != v["version"]:
         return JSONResponse({"error": "Approve the extraction schema first (step 3). The schema was changed since it was approved."}, status_code=400)
@@ -1395,7 +1395,7 @@ def workspace_ask(request: Request, folder: str, question: str = Form(""), role:
                 p["text"] = quotes.excerpt(p["text"], hint=question)
             return {"mode": "search", "passages": found}
         if not apikey.has_key(folder):
-            return JSONResponse({"error": "No Anthropic API key is set. Add one on the Review & Launch page."}, status_code=400)
+            return JSONResponse({"error": "No Anthropic API key is set. Add one in Settings > Connections."}, status_code=400)
         if sources.busy(oid):
             return JSONResponse({"error": "Another question is still being answered. Wait for it to finish."}, status_code=409)
     jid = sources.new_job("ask", question[:80], oid, {"quick": "about 15 seconds", "standard": "about 30 seconds", "deep": "about 1 to 2 minutes"}[depth])
@@ -1522,11 +1522,3 @@ def index_build(folder: str):
             sources._set(jid, finished=True, stage="Failed", error=apikey.scrub(f"{type(e).__name__}: {e}"))
     sources.start(work)
     return {"job": jid}
-
-
-@app.get("/org/{folder}/step/{n}", response_class=HTMLResponse)
-def other_steps(request: Request, folder: str, n: int):
-    org = _org_or_404(folder)
-    if org is None or n not in STEP_TITLES:
-        return HTMLResponse("Not found", status_code=404)
-    return _page(request, "stub.html", org=org, step=n, title=STEP_TITLES[n])

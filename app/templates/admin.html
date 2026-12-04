@@ -1,11 +1,11 @@
 {% extends "base.html" %}
 {% from "_orgbar.html" import orgbar with context %}
-{% block title %}Admin · {{ org.name }} · BYO Publication Bank{% endblock %}
+{% block title %}Insights · {{ org.name }} · BYO Publication Bank{% endblock %}
 {% block topbar %}{{ orgbar(org, 'insights') }}{% endblock %}
 {% block body %}
 <div id="adminRoot" data-folder="{{ org.folder }}">
 <div class="titlerow">
-  <div><div class="eyebrow link step-eyebrow">Admin</div><h1>What members are asking</h1>
+  <div><div class="eyebrow link step-eyebrow">Insights</div><h1>What members are asking</h1>
     <p class="lede">Where the library falls short, and what it costs. Members are told that administrators can see their questions.</p></div>
   <div class="periodpick"><label class="lab" for="days">Period</label>
     <select id="days" class="auto">{% for d, label in periods.items() %}<option value="{{ d }}" {{ 'selected' if d == days }}>{{ label }}</option>{% endfor %}</select></div>

@@ -1,9 +1,7 @@
 {% extends "base.html" %}
-{% from "_steps.html" import steps %}
-{% block title %}Setup 3 · Clean up the publication bank · BYO Publication Bank{% endblock %}
+{% block title %}Clean up · Papers · {{ org.name }} · BYO Publication Bank{% endblock %}
 {% block body %}
-{{ steps(org, 3) }}
-<div class="eyebrow link step-eyebrow">Step three · recommended</div>
+<div class="eyebrow link step-eyebrow">Papers · recommended</div>
 <h1>Clean up the publication bank</h1>
 <p class="lede">Duplicates, scans and non-papers are already set aside. Here you can check every paper is about your topic and overrule any decision. <em>Nothing is deleted</em>: an excluded paper can always come back. You can skip this and return later.</p>
 
@@ -54,7 +52,7 @@
 </section>
 
 <div class="footer">
-  <a class="btn ghost" href="/org/{{ org.folder }}/step/2">← Publication bank</a>
+  <a class="btn ghost" href="/org/{{ org.folder }}/step/2">← Add papers</a>
   <span class="footright"><a class="skip" href="/org/{{ org.folder }}/step/4">Skip for now</a><a class="btn" href="/org/{{ org.folder }}/step/4">Save &amp; continue: Extraction schema →</a></span>
 </div>
 <script src="{{ static_v('js/review.js') }}"></script>

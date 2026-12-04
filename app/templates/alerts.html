@@ -1,14 +1,14 @@
 {% extends "base.html" %}
 {% from "_orgbar.html" import orgbar with context %}
-{% block title %}New papers · {{ org.name }} · BYO Publication Bank{% endblock %}
-{% block topbar %}{{ orgbar(org, 'papers') }}{% endblock %}
+{% block title %}Saved searches · Papers · {{ org.name }} · BYO Publication Bank{% endblock %}
+{% block topbar %}{{ orgbar(org, 'papers', '', 'searches') }}{% endblock %}
 {% block body %}
-<div class="eyebrow link step-eyebrow">New papers</div>
+<div class="eyebrow link step-eyebrow">Papers</div>
 <h1>Keep the library up to date</h1>
 <p class="lede">Save a PubMed search and it runs on a schedule. New papers wait in a queue, the people you choose are emailed, and nothing is added to the library until someone approves it.</p>
 {% if msg %}<div class="flash" role="status">{{ msg }}</div>{% endif %}
 {% if err %}<div class="flash err" role="alert">{{ err }}</div>{% endif %}
-{% if not ncbi.email %}<div class="flash err" role="alert">Add your organization's PubMed contact email (under <a href="#ncbiBox">PubMed access</a> below) before saved searches can run.</div>{% endif %}
+{% if not ncbi.email %}<div class="flash err" role="alert">Add your organization's PubMed contact email in <a href="/org/{{ org.folder }}/settings/connections#ncbiBox">Settings &gt; Connections</a> before saved searches can run.</div>{% endif %}
 {% if not mail_ok %}<div class="flash err" role="alert">Email is not set up on this installation, so no alert emails will be sent. New papers still appear in the queue below; check it by hand.</div>{% endif %}
 
 {% if pending or in_progress %}
@@ -107,7 +107,7 @@
       <div class="hint">Your logo is an SVG file, which email programs such as Gmail and Outlook don't show. Make a PNG copy for emails (it's done in your browser, in a second), or upload your own PNG.</div>
       <div class="web-row center"><button type="button" class="btn small line" id="makeEmailLogo">Make the email version of our logo</button><span class="hint" id="makeEmailLogoNote"></span></div>
     {% else %}
-      <div class="hint">No logo yet, so emails show the organization's name. Add a logo in Setup, step 1, or upload a PNG here.</div>
+      <div class="hint">No logo yet, so emails show the organization's name. Add a logo in <a href="/org/{{ org.folder }}/step/1">Settings &gt; Look</a>, or upload a PNG here.</div>
     {% endif %}
     <form method="post" action="/org/{{ org.folder }}/alerts/email-logo" enctype="multipart/form-data" class="inline">
       <label class="linkbtn upload">Upload a PNG for emails<input type="file" name="file" accept=".png,image/png" onchange="this.form.submit()" hidden></label>
@@ -118,7 +118,7 @@
 
 <section class="sec">
   <h2>Extraction of new papers</h2>
-  <p class="plain">Approved papers are run through the AI extraction you set up in Setup, so they get the same fields as the rest of the library. Until a monthly limit is set below, new papers are added to the library and can be found by questions, but they are not extracted, so they will not appear in the search categories (the filters such as study type, model system and techniques).</p>
+  <p class="plain">Approved papers are run through the AI extraction set up in <a href="/org/{{ org.folder }}/step/4">Settings &gt; Extraction schema</a>, so they get the same fields as the rest of the library. Until a monthly limit is set below, new papers are added to the library and can be found by questions, but they are not extracted, so they will not appear in the search categories (the filters such as study type, model system and techniques).</p>
   <form method="post" action="/org/{{ org.folder }}/alerts/settings" class="stack">
     <div class="web-row end">
       <div class="g1"><label class="lab" for="s_cap">Monthly limit (US dollars)</label><input type="number" id="s_cap" name="monthly_cap" min="0" max="10000" step="0.5" value="{{ '%.2f'|format(st.monthly_cap) }}"></div>
@@ -129,16 +129,11 @@
   {% if backlog %}
   <div class="linkready" role="status">
     <strong>{{ backlog }} added paper{{ '' if backlog == 1 else 's' }} waiting for extraction.</strong>
-    {% if problem %}<div class="hint warn-text">{{ problem }} Fix this in Setup before papers can be extracted.</div>
+    {% if problem %}<div class="hint warn-text">{{ problem }} Fix this in <a href="/org/{{ org.folder }}/step/4">Settings &gt; Extraction schema</a> before papers can be extracted.</div>
     {% elif st.monthly_cap <= 0 %}<div class="hint">Set a monthly limit above to start.{% if est %} Extracting these would cost about ${{ '%.2f'|format(est.expected) }} (at most about ${{ '%.2f'|format(est.high) }}).{% endif %}</div>
     {% elif est %}<div class="hint">They will be extracted automatically within your limit. Expected cost about ${{ '%.2f'|format(est.expected) }} (at most about ${{ '%.2f'|format(est.high) }}).</div>{% endif %}
   </div>
   {% endif %}
-</section>
-
-<section class="sec">
-  <h2>PubMed access</h2>
-  {% with back = 'alerts' %}{% include "_ncbi.html" %}{% endwith %}
 </section>
 
 {% if failed %}
@@ -160,7 +155,7 @@
       <td class="ra">{% if r.paper_id %}<a class="lnk" href="/org/{{ org.folder }}/drafts?paper={{ r.paper_id }}&kind=outreach">Write to the author</a>{% endif %}</td></tr>
     {% endfor %}
   </table></div>
-  <p class="secnote">Papers marked abstract only are searchable and cited as such. If you want the full text, upload the PDF on the Setup page.</p>
+  <p class="secnote">Papers marked abstract only are searchable and cited as such. If you want the full text, upload the PDF in <a href="/org/{{ org.folder }}/step/2">Papers &gt; Add papers</a>.</p>
   {% endif %}
 </section>
 

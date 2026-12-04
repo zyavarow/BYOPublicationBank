@@ -1,9 +1,7 @@
 {% extends "base.html" %}
-{% from "_steps.html" import steps %}
-{% block title %}Setup 1 · Organization &amp; look · BYO Publication Bank{% endblock %}
+{% block title %}Look · Settings · {{ org.name }} · BYO Publication Bank{% endblock %}
 {% block body %}
-{{ steps(org, 1) }}
-<div class="eyebrow link step-eyebrow">Step one</div>
+<div class="eyebrow link step-eyebrow">Settings</div>
 <h1>Your organization and how it looks</h1>
 <p class="lede">Your name, logo and colors are applied to every screen your members see. You can change any of this later.</p>
 <form method="post" enctype="multipart/form-data" action="/org/{{ org.folder }}/step/1">
@@ -62,7 +60,7 @@
 
     <div class="footer">
       <a class="btn ghost" href="/">Cancel</a>
-      <button class="btn" type="submit" name="action" value="continue">Save &amp; continue: Publication bank →</button>
+      <button class="btn" type="submit" name="action" value="continue">Save &amp; continue: Add papers →</button>
     </div>
   </div>
 

@@ -1,19 +1,27 @@
 {# The header shared by every signed-in page inside an organization. Row 1: logo and name (with a switcher for people in two or more organizations),
    then Beta, the role chip and My account. Row 2: the tabs. A role only adds tabs; a tab never changes its name or place.
-   `active` is ask / papers / drafts / insights / people / settings, or '' (My account). `sub` is an optional line under the name. #}
-{% macro orgbar(org, active, sub='') %}
+   `active` is ask / papers / drafts / insights / people / settings, or '' (My account). `sub` is an optional line under the name.
+   `subactive` picks the sub-tab (row 3, shown only when this person has two or more sub-tabs under the active tab). #}
+{% macro orgbar(org, active, sub='', subactive='') %}
 {% set u = request.state.user %}
 {% set f = org.folder %}
 {% set is_admin = can_admin(u, f) %}
 {% set is_reviewer = can_review(u, f) %}
 {% set choices = org_choices(u) %}
 {% set tabs = [('ask', 'Ask the library', '/org/' ~ f ~ '/workspace')] %}
+{% set o = '/org/' ~ f %}
 {% if is_admin %}
-  {% set tabs = tabs + [('papers', 'Papers', '/org/' ~ f ~ '/alerts'), ('drafts', 'Drafts', '/org/' ~ f ~ '/drafts'), ('insights', 'Insights', '/org/' ~ f ~ '/admin'),
-                        ('people', 'People', '/org/' ~ f ~ '/people'), ('settings', 'Settings', '/org/' ~ f ~ '/step/1')] %}
+  {% set tabs = tabs + [('papers', 'Papers', o ~ '/alerts/review'), ('drafts', 'Drafts', o ~ '/drafts'), ('insights', 'Insights', o ~ '/admin'),
+                        ('people', 'People', o ~ '/people'), ('settings', 'Settings', o ~ '/step/1')] %}
 {% elif is_reviewer %}
-  {% set tabs = tabs + [('papers', 'Papers', '/org/' ~ f ~ '/alerts/review'), ('drafts', 'Drafts', '/org/' ~ f ~ '/drafts')] %}
+  {% set tabs = tabs + [('papers', 'Papers', o ~ '/alerts/review'), ('drafts', 'Drafts', o ~ '/drafts')] %}
 {% endif %}
+{% set subs = {
+  'papers': [('review', 'Review queue', o ~ '/alerts/review')] + ([('searches', 'Saved searches', o ~ '/alerts'), ('add', 'Add papers', o ~ '/step/2'), ('cleanup', 'Clean up', o ~ '/step/3')] if is_admin else []),
+  'drafts': [('write', 'Write', o ~ '/drafts')] + ([('skills', 'Writing skills', o ~ '/skills')] if is_admin else []),
+  'settings': [('look', 'Look', o ~ '/step/1'), ('schema', 'Extraction schema', o ~ '/step/4'), ('sample', 'Sample check', o ~ '/step/5'),
+               ('answers', 'Answers and spending', o ~ '/settings/answers'), ('connections', 'Connections', o ~ '/settings/connections')] if is_admin else [],
+}.get(active, []) %}
 <header class="orghead">
   <div class="orgrow">
     <div class="orgid">
@@ -43,5 +51,14 @@
     {% endfor %}
     </ul>
   </nav>
+  {% if subs|length >= 2 %}
+  <nav class="orgsubtabs" aria-label="{% for key, label, href in tabs %}{% if key == active %}{{ label }}{% endif %}{% endfor %}">
+    <ul>
+    {% for key, label, href in subs %}
+      <li><a href="{{ href }}"{% if key == subactive %} class="on" aria-current="page"{% endif %}>{{ label }}</a></li>
+    {% endfor %}
+    </ul>
+  </nav>
+  {% endif %}
 </header>
 {% endmacro %}

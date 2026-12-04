@@ -1,9 +1,9 @@
 {% extends "base.html" %}
 {% from "_orgbar.html" import orgbar with context %}
-{% block title %}Review papers · {{ org.name }} · BYO Publication Bank{% endblock %}
-{% block topbar %}{{ orgbar(org, 'papers') }}{% endblock %}
+{% block title %}Review queue · Papers · {{ org.name }} · BYO Publication Bank{% endblock %}
+{% block topbar %}{{ orgbar(org, 'papers', '', 'review') }}{% endblock %}
 {% block body %}
-<div class="eyebrow link step-eyebrow">New papers</div>
+<div class="eyebrow link step-eyebrow">Papers</div>
 <h1>Review new papers</h1>
 <p class="lede">Tick the papers that belong in the {{ org.name }} library and choose <em>Add to library</em>. Papers you mark <em>Not relevant</em> are remembered and will not come back. Nothing is added until you approve it.</p>
 {% if msg %}<div class="flash" role="status">{{ msg }}</div>{% endif %}

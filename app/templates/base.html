@@ -10,9 +10,10 @@
 <body style="{{ brand_vars(org if org is defined else None) }}">
 {% if test_env %}<div class="testbar" role="note">TEST ENVIRONMENT &mdash; not the live site. Nothing here is real.</div>{% endif %}
 <div class="brandbar"></div>
-{% block topbar %}{% if org is defined and org %}{# pages inside an organization that keep this default bar: the setup steps (publication bank and clean up sit under Papers, the rest under Settings) and My account #}
-{% set p = request.url.path %}
-{% from "_orgbar.html" import orgbar with context %}{{ orgbar(org, '' if p == '/account' else 'papers' if p.endswith(('/step/2', '/step/3')) else 'settings') }}
+{% block topbar %}{% if org is defined and org %}{# pages inside an organization that keep this default bar: the former setup pages (now under Papers or Settings) and My account #}
+{% set here = {'/step/1': ('settings', 'look'), '/step/2': ('papers', 'add'), '/step/3': ('papers', 'cleanup'), '/step/4': ('settings', 'schema'), '/step/5': ('settings', 'sample'),
+               '/settings/answers': ('settings', 'answers'), '/settings/connections': ('settings', 'connections')}.get(request.url.path[('/org/' ~ org.folder)|length:], ('', '')) %}
+{% from "_orgbar.html" import orgbar with context %}{{ orgbar(org, here[0], '', here[1]) }}
 {% else %}<header class="topbar">
   {% set on_home = request.url.path == "/" %}
   <div class="barleft">

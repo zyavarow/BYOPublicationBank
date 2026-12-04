@@ -309,7 +309,12 @@ blockquote cite { display: block; font-style: normal; font: 500 11px var(--mono)
   border-bottom: 3px solid transparent; }
 .orgtabs a:hover { text-decoration: none; border-bottom-color: var(--line); }
 .orgtabs a.on { border-bottom-color: var(--primary); font-weight: 600; }
-.acctbtn:focus-visible, .orgtabs a:focus-visible { outline-offset: -2px; }
+.acctbtn:focus-visible, .orgtabs a:focus-visible, .orgsubtabs a:focus-visible { outline-offset: -2px; }
+.orgsubtabs { border-bottom: 1px solid var(--line); }
+.orgsubtabs ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0 22px; }
+.orgsubtabs a { display: block; padding: 9px 0 8px; font-size: 15px; color: var(--label); border-bottom: 2px solid transparent; }
+.orgsubtabs a:hover { color: var(--ink); text-decoration: none; }
+.orgsubtabs a.on { color: var(--ink); font-weight: 600; border-bottom-color: var(--primary); }
 .wsbrand { display: flex; align-items: center; gap: 14px; color: var(--ink); } .wsbrand:hover { text-decoration: none; }
 .wsname { display: block; font-family: var(--serif); font-size: 24px; font-weight: 600; letter-spacing: -.01em; line-height: 1; }
 .wssub { display: block; margin-top: 5px; }

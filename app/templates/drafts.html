@@ -1,14 +1,14 @@
 {% extends "base.html" %}
 {% from "_orgbar.html" import orgbar with context %}
-{% block title %}Drafts · {{ org.name }} · BYO Publication Bank{% endblock %}
-{% block topbar %}{{ orgbar(org, 'drafts') }}{% endblock %}
+{% block title %}Write · Drafts · {{ org.name }} · BYO Publication Bank{% endblock %}
+{% block topbar %}{{ orgbar(org, 'drafts', '', 'write') }}{% endblock %}
 {% block body %}
 <div id="draftRoot" data-folder="{{ org.folder }}" data-paper="{{ start_paper }}" data-kind="{{ start_kind }}">
 <div class="eyebrow link step-eyebrow">Drafts</div>
 <div class="titlerow"><h1>Draft emails, newsletters and posts</h1>
   {% if can_admin(request.state.user, org.folder) %}<a class="mono lnk" href="/org/{{ org.folder }}/skills">Writing skills →</a>{% endif %}</div>
 <p class="lede">The AI writes a first draft in your organization's voice, from the papers in your library. Nothing is sent or posted from here: copy the text and send it yourself. Each draft or revision costs about 1 to 3 cents and counts toward the daily limit of ${{ '%.2f'|format(cap) }}, shared with questions.</p>
-{% if not has_key %}<div class="flash err" role="alert">No Anthropic API key is set for this organization, so drafts cannot be written yet. An administrator can add one in Setup.</div>{% endif %}
+{% if not has_key %}<div class="flash err" role="alert">No Anthropic API key is set for this organization, so drafts cannot be written yet. An administrator can add one in <a href="/org/{{ org.folder }}/settings/connections">Settings &gt; Connections</a>.</div>{% endif %}
 <div class="flash err" id="dErr" hidden role="alert"></div>
 
 <div class="web-row" role="tablist" style="margin:1rem 0">

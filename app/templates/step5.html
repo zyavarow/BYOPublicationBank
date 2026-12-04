@@ -1,16 +1,14 @@
 {% extends "base.html" %}
-{% from "_steps.html" import steps %}
-{% block title %}Setup 5 · Check a sample · BYO Publication Bank{% endblock %}
+{% block title %}Sample check · Settings · {{ org.name }} · BYO Publication Bank{% endblock %}
 {% block body %}
-{{ steps(org, 5) }}
 <div id="sampleRoot" data-folder="{{ org.folder }}" data-state="{{ state }}" {% if smp %}data-sample="{{ smp.id }}"{% endif %}>
-<div class="eyebrow link step-eyebrow">Step five · recommended</div>
+<div class="eyebrow link step-eyebrow">Settings · recommended</div>
 <h1>Check a sample before reading everything</h1>
 
 {% if state == 'no_template' %}
-<p class="lede">This step reads a few papers with your extraction template, so the template has to exist first. It is set up in step 4.</p>
-<div class="card soon"><p>Finish the Extraction Schema step, then come back.</p>
-  <p><a class="btn line" href="/org/{{ org.folder }}/step/4">← Extraction Schema</a></p></div>
+<p class="lede">This step reads a few papers with your extraction template, so the template has to exist first. It is set up in <a href="/org/{{ org.folder }}/step/4">Settings &gt; Extraction schema</a>.</p>
+<div class="card soon"><p>Finish the extraction schema, then come back.</p>
+  <p><a class="btn line" href="/org/{{ org.folder }}/step/4">← Extraction schema</a></p></div>
 
 {% elif state == 'none' %}
 <p class="lede">Before the whole library is read, check a small sample. We choose a varied set of papers, read them with your template, and show you every answer next to the quote it came from. You mark each one right or wrong, and the scorecard shows which fields need work. It is recommended, not required.</p>
@@ -105,7 +103,7 @@
       <label class="btn line small upload" for="chkFile">Upload reviewed<input type="file" id="chkFile" accept=".xlsx"></label>
       <div class="filenote" id="chkNote"></div>
     </div>
-    <div class="hint">Changing the template? Go back to step 4, then start a new sample to see the effect. A new sample costs again.</div>
+    <div class="hint">Changing the template? Go to <a href="/org/{{ org.folder }}/step/4">Settings &gt; Extraction schema</a>, then start a new sample to see the effect. A new sample costs again.</div>
   </aside>
   <aside class="card plist">
     <div class="lab">Sample papers</div>
@@ -122,7 +120,7 @@
 
 <div class="footer">
   <a class="btn ghost" href="/org/{{ org.folder }}/step/4">← Extraction schema</a>
-  {% if state == 'done' %}<a class="btn" href="/org/{{ org.folder }}/step/6">Continue: Review &amp; launch →</a>{% else %}<a class="skip" href="/org/{{ org.folder }}/step/6">Skip for now: Review &amp; launch →</a>{% endif %}
+  {% if state == 'done' %}<a class="btn" href="/org/{{ org.folder }}/settings/answers">Continue: Answers and spending →</a>{% else %}<a class="skip" href="/org/{{ org.folder }}/settings/answers">Skip for now: Answers and spending →</a>{% endif %}
 </div>
 </div>
 <script src="{{ static_v('js/step5.js') }}"></script>

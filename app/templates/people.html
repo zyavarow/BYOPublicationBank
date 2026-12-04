@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_orgbar.html" import orgbar with context %}
 {% block title %}People · {{ org.name }} · BYO Publication Bank{% endblock %}
-{% block topbar %}{{ orgbar(org, 'people', 'People') }}{% endblock %}
+{% block topbar %}{{ orgbar(org, 'people') }}{% endblock %}
 {% block body %}
 <div class="eyebrow link step-eyebrow">People</div>
 <h1>People at {{ org.name }}</h1>

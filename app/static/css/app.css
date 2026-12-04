@@ -280,6 +280,36 @@ blockquote cite { display: block; font-style: normal; font: 500 11px var(--mono)
 
 /* workspace */
 .wshead { padding-top: 22px; border-bottom: 0; }
+
+/* the organization header: row 1 identity + account, row 2 tabs (always its own row; scrolls sideways on narrow screens) */
+.orghead { max-width: 1240px; margin: 0 auto; padding: 22px 40px 0; }
+.orgrow { display: flex; justify-content: space-between; align-items: center; gap: 12px 20px; flex-wrap: wrap; }
+.orgid { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; min-width: 0; }
+.orgmeta { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.rolechip { font: 600 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink); background: var(--line); padding: 4px 9px 3px; line-height: 1.2; }
+.acctbtn { display: inline-flex; align-items: center; font-family: var(--mono); font-size: 12px; text-transform: uppercase; letter-spacing: .04em;
+  color: var(--ink); border: 1px solid var(--ink); padding: 7px 11px 6px; line-height: 1; white-space: nowrap; }
+.acctbtn:hover, .acctbtn[aria-current] { background: var(--ink); color: var(--bg); text-decoration: none; }
+.orgswitch { position: relative; }
+.orgswitch > summary { list-style: none; cursor: pointer; font-family: var(--mono); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--link);
+  border: 1px solid var(--line); padding: 5px 9px 4px; white-space: nowrap; }
+.orgswitch > summary::-webkit-details-marker { display: none; }
+.orgswitch > summary::after { content: " ▾"; }
+.orgswitch[open] > summary::after { content: " ▴"; }
+.orgswitch-list { position: absolute; left: 0; top: calc(100% + 6px); z-index: 40; list-style: none; margin: 0; padding: 6px 0; min-width: 240px; max-width: 80vw;
+  background: #fff; border: 1px solid var(--ink); box-shadow: 0 6px 18px rgba(0,0,0,.08); }
+.orgswitch-list a { display: block; padding: 8px 14px; color: var(--ink); }
+.orgswitch-list a:hover { background: var(--bg); text-decoration: none; }
+.orgswitch-list a[aria-current] { font-weight: 600; }
+.orgswitch-list .all { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 4px; }
+.orgswitch-list .all a { font-family: var(--mono); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--link); }
+.orgtabs { margin-top: 18px; border-bottom: 1px solid var(--ink); overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
+.orgtabs ul { list-style: none; margin: 0; padding: 0; display: flex; gap: 28px; white-space: nowrap; }
+.orgtabs a { display: block; padding: 10px 0 9px; font-family: var(--mono); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--ink);
+  border-bottom: 3px solid transparent; }
+.orgtabs a:hover { text-decoration: none; border-bottom-color: var(--line); }
+.orgtabs a.on { border-bottom-color: var(--primary); font-weight: 600; }
+.acctbtn:focus-visible, .orgtabs a:focus-visible { outline-offset: -2px; }
 .wsbrand { display: flex; align-items: center; gap: 14px; color: var(--ink); } .wsbrand:hover { text-decoration: none; }
 .wsname { display: block; font-family: var(--serif); font-size: 24px; font-weight: 600; letter-spacing: -.01em; line-height: 1; }
 .wssub { display: block; margin-top: 5px; }
@@ -388,7 +418,7 @@ blockquote cite { display: block; font-style: normal; font: 500 11px var(--mono)
 
 /* narrower windows */
 @media (max-width: 1100px) {
-  .page, .topbar { padding-left: 24px; padding-right: 24px; }
+  .page, .topbar, .orghead { padding-left: 24px; padding-right: 24px; }
   .page:has(> .toc) { display: block; }
   .toc { display: none; }
   .stepline { display: block; margin-bottom: 18px; padding: 10px 0; border-top: 1px solid var(--ink); border-bottom: 1px solid var(--line); }
@@ -404,7 +434,8 @@ blockquote cite { display: block; font-style: normal; font: 500 11px var(--mono)
 }
 @media (max-width: 600px) {
   html { font-size: 16px; }
-  .page, .topbar { padding-left: 16px; padding-right: 16px; }
+  .page, .topbar, .orghead { padding-left: 16px; padding-right: 16px; }
+  .orghead { padding-top: 16px; } .orgtabs { margin-top: 14px; } .orgtabs ul { gap: 0 22px; flex-wrap: wrap; } .wsname { font-size: 21px; }
   .page { padding-top: 22px; }
   .card { padding: 18px; }
   .colors { flex-direction: column; gap: 10px; }

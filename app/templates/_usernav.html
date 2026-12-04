@@ -1,5 +1,5 @@
-{# Who is signed in, with links to the account page and Sign out. Used in every top bar. #}
+{# The My account button in the plain top bar (pages outside an organization). Sign out lives on the My account page. #}
 {% if request.state.user %}
-<a class="exit" href="/account" title="Your account">{{ request.state.user.name or request.state.user.email }}</a>
-<form method="post" action="/logout" class="inline"><button type="submit" class="exit linkbtn">Sign out</button></form>
+<span class="betabadge">Beta</span>
+<a class="acctbtn" href="/account"{% if request.url.path == '/account' %} aria-current="page"{% endif %}>My account</a>
 {% endif %}

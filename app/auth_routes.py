@@ -273,30 +273,45 @@ def register(app, page):
 
     # ------------------------------------------------------------------------------------------ own account
     @app.get("/account", response_class=HTMLResponse)
-    def account(request: Request, msg: str = "", err: str = ""):
+    def account(request: Request, msg: str = "", err: str = "", org: str = ""):
+        """My account, under the same header as the page the person came from (?org=<folder>). The organization is checked here: someone who
+        does not belong to it gets their only organization's header, or the plain bar."""
+        user = request.state.user
         with connect() as conn:
-            has_password = bool(conn.execute("SELECT password_hash FROM users WHERE id = %s", (request.state.user["id"],)).fetchone()[0])
-        return page(request, "account.html", flash=msg or err, flash_error=bool(err), has_password=has_password, mode=auth.login_mode())
+            has_password = bool(conn.execute("SELECT password_hash FROM users WHERE id = %s", (user["id"],)).fetchone()[0])
+        folder = org.strip().lower()
+        if not (orgs.valid_folder(folder) and auth.role_in(user, folder)):
+            folder = next(iter(user["orgs"])) if len(user["orgs"]) == 1 and not user["is_super"] else ""
+        cfg = None
+        if folder and orgs.valid_folder(folder):
+            cfg = orgs.load(folder)
+            cfg["initials"] = orgs.initials(cfg["name"])
+        names = {c["folder"]: c["name"] for c in orgs.list_orgs()}
+        access = [(names.get(f, f), "Administrator" if r == "admin" else "Reviewer (member who approves new papers)" if f in user["review"] else "Member")
+                  for f, r in sorted(user["orgs"].items())]
+        return page(request, "account.html", org=cfg, flash=msg or err, flash_error=bool(err), has_password=has_password, mode=auth.login_mode(),
+                    access=access, back=folder)
 
     @app.post("/account/password")
-    def account_password(request: Request, current: str = Form(""), password: str = Form(""), password2: str = Form("")):
+    def account_password(request: Request, current: str = Form(""), password: str = Form(""), password2: str = Form(""), org: str = Form("")):
         user = request.state.user
+        back = f"&org={org}" if orgs.valid_folder(org) else ""        # back to My account under the same organization header
         if not auth.passwords_allowed():
-            return RedirectResponse("/account?err=Passwords+are+turned+off+on+this+installation.", status_code=303)
+            return RedirectResponse("/account?err=Passwords+are+turned+off+on+this+installation." + back, status_code=303)
         with connect() as conn:
             row = conn.execute("SELECT password_hash FROM users WHERE id = %s", (user["id"],)).fetchone()
             if row[0] and not auth.verify_password(current, row[0]):          # an account with no password yet can set one without a current password
-                return RedirectResponse("/account?err=The+current+password+is+not+right.", status_code=303)
+                return RedirectResponse("/account?err=The+current+password+is+not+right." + back, status_code=303)
             if password != password2:
-                return RedirectResponse("/account?err=The+two+new+passwords+are+different.", status_code=303)
+                return RedirectResponse("/account?err=The+two+new+passwords+are+different." + back, status_code=303)
             bad = auth.password_problem(password, user["email"])
             if bad:
-                return RedirectResponse("/account?err=" + bad.replace(" ", "+"), status_code=303)
+                return RedirectResponse("/account?err=" + bad.replace(" ", "+") + back, status_code=303)
             auth.set_password(conn, user["id"], password)
             auth.audit(conn, user["id"], "password_changed")
             token = auth.new_session(conn, user["id"])
             conn.commit()
-        r = RedirectResponse("/account?msg=Password+changed.", status_code=303)
+        r = RedirectResponse("/account?msg=Password+changed." + back, status_code=303)
         _set_cookie(r, token)
         return r
 

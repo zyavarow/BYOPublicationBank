@@ -69,7 +69,28 @@ templates.env.globals["can_review"] = lambda user, folder: auth.allows(user, fol
 # the "Organizations" button in the top bar: hidden only for a member of a single organization, whom the home page sends straight back to it
 templates.env.globals["show_orgs_link"] = lambda user: bool(user) and (
     user["is_super"] or not (len(user["orgs"]) == 1 and next(iter(user["orgs"].values())) == "member"))
-templates.env.globals["login_mode"] = auth.login_mode           # password, both or link: templates show the matching sign-in controls
+
+
+def _role_label(user, folder):
+    """The role chip in the organization header: Owner, Admin, Reviewer or Member."""
+    if not user:
+        return ""
+    if user["is_super"]:
+        return "Owner"
+    r = auth.role_in(user, folder)
+    return "Admin" if r == "admin" else "Reviewer" if auth.allows(user, folder, "reviewer") else "Member" if r else ""
+
+
+def _org_choices(user):
+    """The organizations this person may open, as [(folder, name)], for the organization switcher (shown only with two or more)."""
+    if not user:
+        return []
+    return [(c["folder"], c["name"]) for c in orgs.list_orgs() if user["is_super"] or c["folder"] in user["orgs"]]
+
+
+templates.env.globals["role_label"] = _role_label
+templates.env.globals["org_choices"] = _org_choices
+templates.env.globals["login_mode"] = auth.login_mode          # password, both or link: templates show the matching sign-in controls
 templates.env.globals["test_env"] = os.environ.get("PUBBANK_ENV", "").strip().lower() == "test"      # shows the TEST ENVIRONMENT bar on every page
 templates.env.globals["money"] = lambda v: "under 1 cent" if v < 0.01 else f"${v:.2f}"
 

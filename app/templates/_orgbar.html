@@ -1,27 +1,47 @@
-{# The organization header shared by every page inside an organization (Ask, Admin, New papers, Drafts, People, and the setup steps): the Organizations
-   button, then logo and name (both go to this organization's Ask page), and the links this person may use. `active` is ask / admin / alerts / drafts / people / review / setup. #}
-{% macro orgbar(org, active, sub) %}
-<header class="topbar wshead">
-  <div class="barleft">
-  {% if show_orgs_link(request.state.user) %}{% include "_orgs_link.html" %}<span class="crumbsep" aria-hidden="true">›</span>{% endif %}
-  <a class="wsbrand" href="/org/{{ org.folder }}/workspace" title="{{ org.name }}: Ask the library">
-    <span class="avatar">{% if org.logo %}<img src="/org/{{ org.folder }}/logo?v={{ org.logo }}" alt="">{% else %}{{ org.initials }}{% endif %}</span>
-    <span><span class="wsname">{{ org.name }}</span><span class="wssub mono">{{ sub }}</span></span></a>
+{# The header shared by every signed-in page inside an organization. Row 1: logo and name (with a switcher for people in two or more organizations),
+   then Beta, the role chip and My account. Row 2: the tabs. A role only adds tabs; a tab never changes its name or place.
+   `active` is ask / papers / drafts / insights / people / settings, or '' (My account). `sub` is an optional line under the name. #}
+{% macro orgbar(org, active, sub='') %}
+{% set u = request.state.user %}
+{% set f = org.folder %}
+{% set is_admin = can_admin(u, f) %}
+{% set is_reviewer = can_review(u, f) %}
+{% set choices = org_choices(u) %}
+{% set tabs = [('ask', 'Ask the library', '/org/' ~ f ~ '/workspace')] %}
+{% if is_admin %}
+  {% set tabs = tabs + [('papers', 'Papers', '/org/' ~ f ~ '/alerts'), ('drafts', 'Drafts', '/org/' ~ f ~ '/drafts'), ('insights', 'Insights', '/org/' ~ f ~ '/admin'),
+                        ('people', 'People', '/org/' ~ f ~ '/people'), ('settings', 'Settings', '/org/' ~ f ~ '/step/1')] %}
+{% elif is_reviewer %}
+  {% set tabs = tabs + [('papers', 'Papers', '/org/' ~ f ~ '/alerts/review'), ('drafts', 'Drafts', '/org/' ~ f ~ '/drafts')] %}
+{% endif %}
+<header class="orghead">
+  <div class="orgrow">
+    <div class="orgid">
+      <a class="wsbrand" href="/org/{{ f }}/workspace" title="{{ org.name }}: Ask the library">
+        <span class="avatar">{% if org.logo %}<img src="/org/{{ f }}/logo?v={{ org.logo }}" alt="">{% else %}{{ org.initials }}{% endif %}</span>
+        <span><span class="wsname">{{ org.name }}</span>{% if sub %}<span class="wssub mono">{{ sub }}</span>{% endif %}</span></a>
+      {% if choices|length >= 2 %}
+      <details class="orgswitch">
+        <summary>Switch organization</summary>
+        <ul class="orgswitch-list">
+          {% for cf, cname in choices %}<li><a href="/org/{{ cf }}/workspace"{% if cf == f %} aria-current="true"{% endif %}>{{ cname }}</a></li>{% endfor %}
+          <li class="all"><a href="/">All organizations</a></li>
+        </ul>
+      </details>
+      {% endif %}
+    </div>
+    <div class="orgmeta">
+      <span class="betabadge">Beta</span>
+      <span class="rolechip">{{ role_label(u, f) }}</span>
+      <a class="acctbtn" href="/account?org={{ f }}"{% if request.url.path == '/account' %} aria-current="page"{% endif %}>My account</a>
+    </div>
   </div>
-  <nav class="right" aria-label="Organization">
-    <span class="betabadge">Beta</span>
-    <a class="exit {{ 'on' if active == 'ask' }}" href="/org/{{ org.folder }}/workspace"{% if active == 'ask' %} aria-current="page"{% endif %}>{{ 'Ask' if active == 'ask' else 'Workspace' }}</a>
-    {% if can_admin(request.state.user, org.folder) %}
-    <a class="exit {{ 'on' if active == 'admin' }}" href="/org/{{ org.folder }}/admin"{% if active == 'admin' %} aria-current="page"{% endif %}>Admin</a>
-    <a class="exit {{ 'on' if active == 'alerts' }}" href="/org/{{ org.folder }}/alerts"{% if active == 'alerts' %} aria-current="page"{% endif %}>New papers</a>
-    <a class="exit {{ 'on' if active == 'drafts' }}" href="/org/{{ org.folder }}/drafts"{% if active == 'drafts' %} aria-current="page"{% endif %}>Drafts</a>
-    <a class="exit {{ 'on' if active == 'people' }}" href="/org/{{ org.folder }}/people"{% if active == 'people' %} aria-current="page"{% endif %}>People</a>
-    <a class="exit {{ 'on' if active == 'setup' }}" href="/org/{{ org.folder }}/step/1"{% if active == 'setup' %} aria-current="page"{% endif %}>Setup</a>
-    {% elif can_review(request.state.user, org.folder) %}
-    <a class="exit {{ 'on' if active == 'review' }}" href="/org/{{ org.folder }}/alerts/review"{% if active == 'review' %} aria-current="page"{% endif %}>Review papers</a>
-    <a class="exit {{ 'on' if active == 'drafts' }}" href="/org/{{ org.folder }}/drafts"{% if active == 'drafts' %} aria-current="page"{% endif %}>Drafts</a>
-    {% endif %}
-    {% include "_usernav.html" %}
+  <nav class="orgtabs" aria-label="{{ org.name }}">
+    <ul>
+    {% for key, label, href in tabs %}
+      <li><a href="{{ href }}"{% if key == active %} class="on" aria-current="page"{% endif %}>{{ label }}</a></li>
+    {% endfor %}
+    </ul>
   </nav>
 </header>
 {% endmacro %}

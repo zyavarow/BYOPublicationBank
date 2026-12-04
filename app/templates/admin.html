@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_orgbar.html" import orgbar with context %}
 {% block title %}Admin · {{ org.name }} · BYO Publication Bank{% endblock %}
-{% block topbar %}{{ orgbar(org, 'admin', 'Administration') }}{% endblock %}
+{% block topbar %}{{ orgbar(org, 'insights') }}{% endblock %}
 {% block body %}
 <div id="adminRoot" data-folder="{{ org.folder }}">
 <div class="titlerow">

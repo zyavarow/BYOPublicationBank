@@ -1,9 +1,9 @@
 {% extends "base.html" %}
 {% block title %}Organizations · BYO Publication Bank{% endblock %}
 {% block body %}
-<div class="eyebrow link step-eyebrow">This installation</div>
+<div class="eyebrow link step-eyebrow">{{ 'This installation' if request.state.user.is_super else 'Your organizations' }}</div>
 <h1>Organizations</h1>
-<p class="lede">Each organization has its own publication bank, extraction schema and workspace. Pick one to continue its setup{% if can_create %}, or start a new one{% endif %}.</p>
+<p class="lede">Each organization has its own publication bank, extraction schema and library to ask. Open one{% if can_create %}, or start a new one{% endif %}.</p>
 <div class="org-grid">
   {% for o in orgs %}
   <div class="card org-card" style="{{ brand_vars(o) }}">
@@ -15,8 +15,7 @@
     <div class="meta">{% if o.received %}{{ o.received }} papers received · {{ o.in_bank }} in the bank{% else %}No publications added yet{% endif %}<br>
       {{ o.description or 'No description yet' }}</div>
     <div class="acts">
-      {% if o.role == 'admin' %}<a class="btn small" href="/org/{{ o.folder }}/step/1">Open setup →</a>{% endif %}
-      <a class="btn small line" href="/org/{{ o.folder }}/workspace">Workspace</a>
+      <a class="btn small" href="{{ o.open }}" aria-label="Open {{ o.name }}">Open</a>
     </div>
   </div>
   {% endfor %}

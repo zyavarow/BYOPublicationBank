@@ -8,7 +8,8 @@
   <div><div class="lab">Email</div>{{ request.state.user.email }}</div>
   <div><div class="lab">Access</div>{% if request.state.user.is_super %}Owner of this installation (every organization){% else %}{% for name, role in access %}{{ name }}: {{ role }}{% if not loop.last %}<br>{% endif %}{% endfor %}{% endif %}</div>
   <div><div class="lab">How you sign in</div>{% if mode == 'link' %}With a link we email you each time{% elif has_password %}With your email and password{% else %}With a link we email you (you have not set a password){% endif %}</div>
-  {% if show_orgs_link(request.state.user) %}<div><a class="mono lnk" href="/">All your organizations →</a></div>{% endif %}
+  {% if show_orgs_link(request.state.user) or can_create %}<div class="btnrow">{% if show_orgs_link(request.state.user) %}<a class="mono lnk" href="/">All your organizations →</a>{% endif %}
+    {% if can_create %}<a class="mono lnk" href="/orgs/new">Create a new organization →</a>{% endif %}</div>{% endif %}
   <form method="post" action="/logout"><button class="btn line" type="submit">Sign out</button></form>
 </div>
 {% if mode != 'link' %}<div class="card stack narrow mt">

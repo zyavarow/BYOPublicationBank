@@ -139,5 +139,5 @@
   });
 
   // approval
-  $("approveBtn").addEventListener("click", async () => { if (await post("approve", {})) location.href = `/org/${folder}/step/5`; });
+  $("approveBtn").addEventListener("click", async () => { if (await post("approve", {})) location.href = $("approveBtn").dataset.next || location.pathname; });   // before launch: on to the sample check
 })();

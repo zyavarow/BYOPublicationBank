@@ -17,7 +17,7 @@ from pubbank import apikey, db
 
 EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 KEY = re.compile(r"^[A-Za-z0-9]{20,64}$")
-MISSING = ("Add your organization's PubMed contact email first (on the New papers page, or on setup step 2 under PubMed ID list). "
+MISSING = ("Add your organization's PubMed contact email first, in Settings > Connections. "
            "PubMed asks every organization to identify itself.")
 
 

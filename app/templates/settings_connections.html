@@ -23,10 +23,10 @@
 </section>
 </div>
 
-<div class="footer">
+{% if not org_launched(org) %}<div class="footer">
   <a class="btn ghost" href="/org/{{ org.folder }}/settings/answers">← Answers and spending</a>
   <a class="btn" href="/org/{{ org.folder }}/step/2#runCard">Continue: Read the whole library →</a>
-</div>
+</div>{% endif %}
 
 <script>
 (function () {

@@ -66,9 +66,8 @@ def _static_v(path):
 templates.env.globals["static_v"] = _static_v
 templates.env.globals["can_admin"] = lambda user, folder: auth.allows(user, folder, "admin")
 templates.env.globals["can_review"] = lambda user, folder: auth.allows(user, folder, "reviewer")
-# the "Organizations" button in the top bar: hidden only for a member of a single organization, whom the home page sends straight back to it
-templates.env.globals["show_orgs_link"] = lambda user: bool(user) and (
-    user["is_super"] or not (len(user["orgs"]) == 1 and next(iter(user["orgs"].values())) == "member"))
+# links to the list of organizations: only for the owner and people in two or more (anyone else is sent straight to their one organization)
+templates.env.globals["show_orgs_link"] = lambda user: bool(user) and (user["is_super"] or len(user["orgs"]) >= 2)
 
 
 def _role_label(user, folder):
@@ -273,8 +272,10 @@ def home(request: Request, msg: str = "", err: str = ""):
             cfg["received"], cfg["in_bank"] = orgs.bank_counts(conn, cfg["db_slug"]) if cfg["db_slug"] else (0, 0)
             cards.append(cfg)
         can_create = allowlist.may_create_banks(conn, user)
-    if len(cards) == 1 and cards[0]["role"] == "member":
-        return RedirectResponse(f"/org/{cards[0]['folder']}/workspace", status_code=303)      # members have nowhere else to go
+    if not user["is_super"] and len(cards) == 1:          # one organization: straight in (Ask the library, or Finish setup for its admin before launch)
+        return RedirectResponse(_landing(user, cards[0]), status_code=303)
+    for c in cards:
+        c["open"] = _landing(user, c)
     return _page(request, "home.html", orgs=cards, can_create=can_create, flash=msg or err, flash_error=bool(err))
 
 
@@ -315,18 +316,24 @@ def org_bundle_upload(request: Request, folder: str = Form(""), file: UploadFile
     return RedirectResponse(f"/?msg={quote_plus(f'Imported {len(written)} files for {cfg['name']}.')}", status_code=303)
 
 
+@app.get("/orgs/new", response_class=HTMLResponse)
+def new_org_page(request: Request, err: str = ""):
+    """Create an organization: for the owner and for addresses on the beta allowlist (reached from My account or the organizations list)."""
+    return _page(request, "new_org.html", flash=err, flash_error=bool(err))
+
+
 @app.post("/orgs/new")
 def new_org(request: Request, name: str = Form(...), agree: str = Form(""), version: str = Form("")):
     """Create a publication bank. The person creating it must first accept the current Organization Agreement; the acceptance is recorded with the new bank."""
     name = name.strip()
     if not name:
-        return RedirectResponse("/?msg=Please+enter+a+name", status_code=303)
+        return RedirectResponse("/orgs/new?err=Please+enter+a+name.", status_code=303)
     user = request.state.user
     key = "organization_agreement"
     current = terms.current(key)
     if agree != "on" or version != current["version"]:       # asked every time a bank is created: the agreement is about that bank
         err = "Please tick the box to continue." if version else ""
-        return _page(request, "terms.html", err=err, action="/orgs/new", hidden={"name": name}, button="Agree and create", cancel="/", doc=current, updated=False, before=None)
+        return _page(request, "terms.html", err=err, action="/orgs/new", hidden={"name": name}, button="Agree and create", cancel="/orgs/new", doc=current, updated=False, before=None)
     with connect() as conn:
         folder = orgs.create(name, conn, by_owner=user["is_super"])        # anyone but the owner gets a separate bank and must bring their own Anthropic key
         if not user["is_super"]:
@@ -334,7 +341,7 @@ def new_org(request: Request, name: str = Form(...), agree: str = Form(""), vers
         terms.record(conn, user, key, folder, terms.org_id_for(conn, orgs.load(folder).get("db_slug")))
         auth.audit(conn, user["id"], "terms_accepted", f"organization_agreement {current['version']} for {folder}")
         conn.commit()
-    return RedirectResponse(f"/org/{folder}/step/1", status_code=303)
+    return RedirectResponse(f"/org/{folder}/finish-setup", status_code=303)
 
 
 @app.get("/org/{folder}/step/1", response_class=HTMLResponse)
@@ -400,7 +407,7 @@ async def save_step1(request: Request, folder: str, name: str = Form(...), descr
             conn.commit()
     if problems:
         return RedirectResponse(f"/org/{folder}/step/1?err=" + quote_plus(" ".join(problems)), status_code=303)
-    return RedirectResponse("/?msg=Saved" if action == "exit" else f"/org/{folder}/step/2", status_code=303)
+    return RedirectResponse(f"/org/{folder}/step/1?msg=Saved." if action == "save" else f"/org/{folder}/step/2", status_code=303)
 
 
 @app.get("/org/{folder}/logo")
@@ -465,6 +472,33 @@ def _org_id(conn, org):
     conn.execute("INSERT INTO organizations (slug, name) VALUES (%s, %s) ON CONFLICT (slug) DO NOTHING", (slug, org["name"]))
     conn.commit()
     return conn.execute("SELECT id FROM organizations WHERE slug = %s", (slug,)).fetchone()[0]
+
+
+def _launched(conn, oid):
+    """An organization counts as launched once Ask the library can really answer: some papers have been read in detail (extracted)
+    and the library has a search index. Until then its administrators see the Finish setup checklist. No database change needed."""
+    return bool(conn.execute("SELECT EXISTS (SELECT 1 FROM extractions WHERE org_id = %s AND status = 'ok') AND EXISTS (SELECT 1 FROM chunks WHERE org_id = %s)",
+                             (oid, oid)).fetchone()[0])
+
+
+def _org_launched(org):
+    """For templates: launched or not, without creating a database row for an organization that has none yet."""
+    if not org:
+        return True
+    with connect() as conn:
+        r = conn.execute("SELECT id FROM organizations WHERE slug = %s", (org.get("db_slug") or org["name"],)).fetchone()
+        return bool(r) and _launched(conn, r[0])
+
+
+templates.env.globals["org_launched"] = _org_launched
+
+
+def _landing(user, cfg):
+    """Where 'Open' (and signing in with one organization) goes: the Finish setup checklist for an administrator of an organization that
+    has not launched yet, otherwise Ask the library."""
+    if auth.allows(user, cfg["folder"], "admin") and not _org_launched(cfg):
+        return f"/org/{cfg['folder']}/finish-setup"
+    return f"/org/{cfg['folder']}/workspace"
 
 
 alerts_routes.register(app, _page, _org_or_404, _org_id)
@@ -538,7 +572,7 @@ def _pdf_slug_problem(org):
     slug = org["db_slug"] or org["name"]
     if pdfs.raw_dir(slug).name != slug:
         return ("The organization's name has characters that cannot be used in a folder name. "
-                "Change the name on step 1 to letters, numbers and spaces.")
+                "Change the name in Settings > Look to letters, numbers and spaces.")
     return ""
 
 
@@ -814,6 +848,8 @@ def sample_run(folder: str, sample_id: int = Form(...), confirm: str = Form(""))
         return JSONResponse({"error": "Please confirm the cost first."}, status_code=400)
     if not apikey.has_key(folder):
         return JSONResponse({"error": "No Anthropic API key is set. Add one in Settings > Connections."}, status_code=400)
+    if schema_edit.needs_description(schema_edit.view(folder)):
+        return JSONResponse({"error": "Describe what the library is about first, in Settings > Extraction schema ('About the project')."}, status_code=400)
     with connect() as conn:
         oid = _org_id(conn, org)
         smp = samples.latest(conn, oid)
@@ -934,11 +970,12 @@ def step4(request: Request, folder: str):
     org = _org_or_404(folder)
     if org is None:
         return HTMLResponse("Unknown organization", status_code=404)
+    schema_edit.ensure_overlay(folder, org.get("description"))          # no separate "describe your library" screen: start from the standard template
     v = schema_edit.view(folder)
     with connect() as conn:
         oid = _org_id(conn, org)
         n_papers = bank.counts(conn, oid)
-        ctx_ = {"org": org, "view": v, "step": 3}
+        ctx_ = {"org": org, "view": v, "step": 3, "needs_description": schema_edit.needs_description(v)}
         if v is not None:
             ctx_.update(uploads=schema_ai.list_uploads(folder), notes=schema_ai.get_notes(folder), proposal=schema_ai.load_proposal(folder),
                         est=schema_ai.estimate(conn, oid, folder, org), est_revise=schema_ai.estimate(conn, oid, folder, org, revising=True), gene_roles=schema_ai.GENE_ROLES,
@@ -1092,6 +1129,8 @@ def schema_approve(folder: str):
         v = schema_edit.view(folder)
         if v is None:
             raise ValueError("Create the template first.")
+        if schema_edit.needs_description(v):
+            raise ValueError("Describe what the library is about first (the 'About the project' box), then approve.")
         orgs.save(folder, _cfg_dict(org, schema_approved=v["version"]))
     return _schema_call(folder, go)
 
@@ -1120,6 +1159,51 @@ def settings_connections(request: Request, folder: str, msg: str = "", err: str 
     with connect() as conn:
         ncbi_status = ncbi.status(conn, _org_id(conn, org))
     return _page(request, "settings_connections.html", org=org, key=apikey.status(folder), ncbi=ncbi_status, flash=err or msg, flash_error=bool(err))
+
+
+@app.get("/org/{folder}/finish-setup", response_class=HTMLResponse)
+def finish_setup(request: Request, folder: str):
+    """The new organization checklist: the setup pages in their usual order, with what is done. Gone once the organization has launched."""
+    org = _org_or_404(folder)
+    if org is None:
+        return HTMLResponse("Unknown organization", status_code=404)
+    v = schema_edit.view(folder)
+    score = None
+    with connect() as conn:
+        oid = _org_id(conn, org)
+        if _launched(conn, oid):
+            return RedirectResponse(f"/org/{folder}/workspace", status_code=303)
+        counts = bank.counts(conn, oid)
+        idx = search_index.status(conn, oid)
+        extracted = conn.execute("SELECT count(DISTINCT paper_id) FROM extractions WHERE org_id = %s AND status = 'ok'", (oid,)).fetchone()[0]
+        pubmed = ncbi.status(conn, oid)
+        run = batch_run.latest(conn, oid)
+        if v is not None:
+            from pubbank.template import load_context
+            smp = samples.latest(conn, oid)
+            if smp and smp["status"] == "done":
+                score = samples.scorecard(conn, smp["id"], load_context(samples.template_path(folder)))
+    fields = {"standard": 0, "customized": 0, "custom": 0}
+    for c in (v["cards"] if v else []):
+        if c["include"]:
+            fields[c["kind"]] += 1
+    approved = bool(v) and org["schema_approved"] == v["version"]
+    in_bank = counts["inbank"] + counts["abstract"]
+    o = f"/org/{folder}"
+    items = [   # (title, where it lives, link, done, recommended, note)
+        ("Name, logo and colors", "Settings > Look", f"{o}/step/1", bool(org.get("logo") or org.get("description")), False, ""),
+        ("Add papers", "Papers > Add papers", f"{o}/step/2", in_bank > 0, False, f"{in_bank} papers in the bank" if in_bank else "No papers yet"),
+        ("Clean up the publication bank", "Papers > Clean up", f"{o}/step/3", False, True, "Check every paper is on topic. You can skip this."),
+        ("Extraction schema", "Settings > Extraction schema", f"{o}/step/4", approved, False, "Approved" if approved else "Not approved yet"),
+        ("Check a sample", "Settings > Sample check", f"{o}/step/5", bool(score and score["overall"]["reviewed"]), True,
+         f"{score['overall']['pct']}% correct" if score and score["overall"]["reviewed"] else "A 15-paper check before reading everything"),
+        ("Answers and spending", "Settings > Answers and spending", f"{o}/settings/answers", False, False, "Check the default answer format, depth and daily limit"),
+        ("Connections", "Settings > Connections", f"{o}/settings/connections", apikey.has_key(folder) and bool(pubmed["email"]), False,
+         "Anthropic key and PubMed contact email"),
+        ("Read the whole library", "Papers > Add papers", f"{o}/step/2#runCard", False, False,
+         "Running now" if run and run["status"] == "running" else "The last step: after this, the organization is launched"),
+    ]
+    return _page(request, "finish_setup.html", org=org, items=items, bank=counts, idx=idx, extracted=extracted, fields=fields, score=score, view=v, approved=approved)
 
 
 def _ask_error(e, folder):

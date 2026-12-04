@@ -118,10 +118,10 @@
 <script id="scoreData" type="application/json">{{ score | tojson }}</script>
 {% endif %}
 
-<div class="footer">
+{% if not org_launched(org) %}<div class="footer">
   <a class="btn ghost" href="/org/{{ org.folder }}/step/4">← Extraction schema</a>
   {% if state == 'done' %}<a class="btn" href="/org/{{ org.folder }}/settings/answers">Continue: Answers and spending →</a>{% else %}<a class="skip" href="/org/{{ org.folder }}/settings/answers">Skip for now: Answers and spending →</a>{% endif %}
-</div>
+</div>{% endif %}
 </div>
 <script src="{{ static_v('js/step5.js') }}"></script>
 {% endblock %}

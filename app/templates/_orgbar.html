@@ -60,5 +60,8 @@
     </ul>
   </nav>
   {% endif %}
+  {% if is_admin and request.url.path != o ~ '/finish-setup' and not org_launched(org) %}
+  <div class="setupstrip" role="note"><span>{{ org.name }} has not launched yet.</span><a href="{{ o }}/finish-setup">Finish setup →</a></div>
+  {% endif %}
 </header>
 {% endmacro %}

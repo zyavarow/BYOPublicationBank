@@ -139,10 +139,10 @@ def explain(exc, folder):
     if isinstance(exc, anthropic.AuthenticationError):
         if own_key(folder):
             return ("Anthropic did not accept this organization's own API key. It was probably revoked or replaced, or copied incompletely. "
-                    "Enter the key again in setup, step 6 (Anthropic API key).")
+                    "Enter the key again in Settings > Connections.")
         if stored_unreadable(folder):
             return ("A key was saved for this organization, but it can no longer be read (the installation's encryption secret was changed), "
-                    "and the shared key was not accepted either. Enter the organization's key again in setup, step 6.")
+                    "and the shared key was not accepted either. Enter the organization's key again in Settings > Connections.")
         return "Anthropic did not accept the shared API key for this installation. It was probably revoked or replaced in the host settings."
     if isinstance(exc, anthropic.PermissionDeniedError):
         return "Anthropic accepted the API key but it does not have permission to answer questions. Check the key's workspace and permissions in the Anthropic Console."

@@ -82,11 +82,12 @@ def main():
         expect("member cannot see people", "GET", f"/org/{f}/people", a.member, (403,))
         expect("member cannot get the registry", "GET", "/admin/schema-registry.xlsx", a.member, (403,))
         expect("member cannot make an organization", "POST", "/orgs/new", a.member, (403,))
+        expect("member cannot open the new-organization page", "GET", "/orgs/new", a.member, (403,))
         expect("member cannot open new-paper alerts", "GET", f"/org/{f}/alerts", a.member, (403,))
         expect("member cannot save a search", "POST", f"/org/{f}/alerts/save", a.member, (403,))
         expect("member who is not a reviewer cannot open the review page", "GET", f"/org/{f}/alerts/review", a.member, (403,))
         expect("member cannot approve papers", "POST", f"/org/{f}/alerts/review/decide", a.member, (403,))
-        for page in ("step/2", "step/3", "step/4", "step/5", "step/6", "settings/answers", "settings/connections", "skills", "admin"):     # Papers, Settings, Writing skills, Insights
+        for page in ("step/2", "step/3", "step/4", "step/5", "step/6", "settings/answers", "settings/connections", "skills", "admin", "finish-setup"):     # Papers, Settings, Writing skills, Insights
             expect(f"member cannot open {page}", "GET", f"/org/{f}/{page}", a.member, (403,))
     if a.admin:
         expect("admin can open setup", "GET", f"/org/{f}/step/1", a.admin, (200,))
@@ -96,6 +97,7 @@ def main():
         for page in ("settings/answers", "settings/connections", "step/2", "step/3", "step/4", "step/5", "skills", "admin"):
             expect(f"admin can open {page}", "GET", f"/org/{f}/{page}", a.admin, (200,))
         expect("old setup step 6 address sends admins on to Settings", "GET", f"/org/{f}/step/6", a.admin, (302, 303))
+        expect("admin can open Finish setup (or is sent on to Ask once launched)", "GET", f"/org/{f}/finish-setup", a.admin, (200, 303))
         expect("admin cannot make an organization", "POST", "/orgs/new", a.admin, (403,))
         expect("admin cannot get the registry", "GET", "/admin/schema-registry.xlsx", a.admin, (403,))
     sys.exit(1 if bad else 0)

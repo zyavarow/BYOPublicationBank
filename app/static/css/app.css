@@ -311,6 +311,24 @@ blockquote cite { display: block; font-style: normal; font: 500 11px var(--mono)
 .orgtabs a.on { border-bottom-color: var(--primary); font-weight: 600; }
 .acctbtn:focus-visible, .orgtabs a:focus-visible, .orgsubtabs a:focus-visible { outline-offset: -2px; }
 .orgsubtabs { border-bottom: 1px solid var(--line); }
+.setupstrip { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
+.setupstrip a { font-family: var(--mono); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--link); }
+
+/* Finish setup checklist (new organizations) */
+.checklist { list-style: none; margin: 8px 0 0; padding: 0; max-width: 820px; }
+.checklist li a { display: flex; align-items: flex-start; gap: 16px; padding: 16px 4px; border-top: 1px solid var(--line); color: var(--ink); }
+.checklist li:first-child a { border-top-color: var(--ink); }
+.checklist li:last-child a { border-bottom: 1px solid var(--line); }
+.checklist li a:hover { text-decoration: none; background: rgba(255,255,255,.6); }
+.checklist .no { flex: none; width: 30px; font-family: var(--mono); font-size: 13px; color: var(--faint); padding-top: 4px; }
+.checklist li.done .no { color: var(--primary); font-weight: 700; }
+.checklist .what { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.checklist .ttl { font-family: var(--serif); font-size: 20px; font-weight: 600; }
+.checklist li.done .ttl { color: var(--label); }
+.checklist .rec { font-family: var(--mono); font-style: normal; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--accent-text); font-weight: 400; margin-left: 6px; }
+.checklist .where { font-size: 11px; }
+.checklist .note { font-size: 15px; color: var(--label); }
+.checklist .go { flex: none; color: var(--link); padding-top: 4px; }
 .orgsubtabs ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0 22px; }
 .orgsubtabs a { display: block; padding: 9px 0 8px; font-size: 15px; color: var(--label); border-bottom: 2px solid transparent; }
 .orgsubtabs a:hover { color: var(--ink); text-decoration: none; }

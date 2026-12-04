@@ -59,8 +59,9 @@
     </section>
 
     <div class="footer">
-      <a class="btn ghost" href="/">Cancel</a>
-      <button class="btn" type="submit" name="action" value="continue">Save &amp; continue: Add papers →</button>
+      {% if org_launched(org) %}<span></span><button class="btn" type="submit" name="action" value="save">Save</button>
+      {% else %}<a class="btn ghost" href="/org/{{ org.folder }}/finish-setup">← Finish setup</a>
+      <button class="btn" type="submit" name="action" value="continue">Save &amp; continue: Add papers →</button>{% endif %}
     </div>
   </div>
 

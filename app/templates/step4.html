@@ -7,15 +7,6 @@
 <p class="lede">Each category is filled in for every paper when the library is read. The same categories power your members' search filters and the citation panel: one decision, used twice.</p>
 <div class="flash err" id="schemaErr" hidden></div>
 
-{% if not view %}
-<div class="card stack narrow720">
-  <h2>Start with the standard template</h2>
-  <p class="plain">Every library starts from the same ten fields (study type, gene focus, variants, models, techniques, samples, reagents, authors, treatments, clinical features). First tell us what your library is about, in a sentence or two. You will then tailor the fields on this screen.</p>
-  <textarea id="startDisease" rows="3" placeholder="For example: deficiency of example enzyme 1 (EXD), a rare inherited autoinflammatory disease caused by variants in the GENE1 gene">{{ org.description }}</textarea>
-  <div><button type="button" class="btn" id="startBtn">Create the starting template</button></div>
-</div>
-
-{% else %}
     {% if proposal %}
     <div class="card stack proposal-wide" id="proposal">
       <h2>The AI's proposal</h2>
@@ -85,7 +76,8 @@
       <label class="lab mt6" for="notes">Anything else worth adding?</label>
       <textarea id="notes" rows="3" placeholder="For example: two key papers disagree on efficacy, which turned out to be different antibodies.">{{ notes }}</textarea>
       <div class="lab mt6">About the project <span class="opt">(used in every reading instruction)</span></div>
-      <textarea id="disease" rows="4">{{ view.disease }}</textarea>
+      {% if needs_description %}<div class="flash err" role="alert">Describe the disease or topic this library is about, in a sentence or two, then press Save description. It is used in every reading instruction, so the schema cannot be approved without it.</div>{% endif %}
+      <textarea id="disease" rows="4"{% if needs_description %} placeholder="For example: deficiency of example enzyme 1 (EXD), a rare inherited autoinflammatory disease caused by variants in the GENE1 gene"{% endif %}>{{ '' if needs_description else view.disease }}</textarea>
       <div class="actions spread"><span class="filenote" id="ctxNote"></span><button type="button" class="btn small line" id="saveCtx">Save description</button></div>
       <div class="inputbox tight">
         <div class="lab">Let the AI propose changes</div>
@@ -157,11 +149,12 @@
   </div>
 </div>
 
-{% endif %}
+
 
 <div class="footer">
-  <a class="btn ghost" href="/org/{{ org.folder }}/step/3">← Clean up</a>
-  {% if view %}<button type="button" class="btn" id="approveBtn">Approve schema &amp; continue: Sample check →</button>{% endif %}
+  {% if org_launched(org) %}<span></span>{% if view %}<button type="button" class="btn" id="approveBtn">Approve schema</button>{% endif %}
+  {% else %}<a class="btn ghost" href="/org/{{ org.folder }}/step/3">← Clean up</a>
+  {% if view %}<button type="button" class="btn" id="approveBtn" data-next="/org/{{ org.folder }}/step/5">Approve schema &amp; continue: Sample check →</button>{% endif %}{% endif %}
 </div>
 </div>
 <script src="{{ static_v('js/step4.js') }}"></script>

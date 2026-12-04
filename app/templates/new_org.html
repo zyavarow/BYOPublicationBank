@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}New organization · BYO Publication Bank{% endblock %}
+{% block body %}
+<div class="eyebrow">New organization</div>
+<h1>Create a new organization</h1>
+<p class="lede">Each organization gets its own publication bank, extraction schema and people. After you create it, a short checklist walks you through setting it up.</p>
+<section class="sec last">
+  <form method="post" action="/orgs/new" class="newrow">
+    <input type="text" name="name" placeholder="Organization name" maxlength="120" required aria-label="Organization name">
+    <button class="btn small" type="submit">Create</button>
+  </form>
+  <p class="secnote">You will be asked to accept the Organization Agreement first.</p>
+</section>
+{% endblock %}

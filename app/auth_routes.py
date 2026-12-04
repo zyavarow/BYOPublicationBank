@@ -279,6 +279,7 @@ def register(app, page):
         user = request.state.user
         with connect() as conn:
             has_password = bool(conn.execute("SELECT password_hash FROM users WHERE id = %s", (user["id"],)).fetchone()[0])
+            can_create = allowlist.may_create_banks(conn, user)
         folder = org.strip().lower()
         if not (orgs.valid_folder(folder) and auth.role_in(user, folder)):
             folder = next(iter(user["orgs"])) if len(user["orgs"]) == 1 and not user["is_super"] else ""
@@ -290,7 +291,7 @@ def register(app, page):
         access = [(names.get(f, f), "Administrator" if r == "admin" else "Reviewer (member who approves new papers)" if f in user["review"] else "Member")
                   for f, r in sorted(user["orgs"].items())]
         return page(request, "account.html", org=cfg, flash=msg or err, flash_error=bool(err), has_password=has_password, mode=auth.login_mode(),
-                    access=access, back=folder)
+                    access=access, back=folder, can_create=can_create)
 
     @app.post("/account/password")
     def account_password(request: Request, current: str = Form(""), password: str = Form(""), password2: str = Form(""), org: str = Form("")):

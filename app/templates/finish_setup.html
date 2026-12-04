@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Finish setup · {{ org.name }} · BYO Publication Bank{% endblock %}
+{% block body %}
+<div class="eyebrow link step-eyebrow">New organization</div>
+<h1>Finish setup</h1>
+<p class="lede">Work down this list to get {{ org.name }} ready. Each item opens the page where it is done; everything can be changed later. This list goes away once the whole library has been read.</p>
+
+<section class="sec stack">
+  <div class="sumgrid">
+    <div class="sumbox"><div class="lab">Publication bank</div>
+      <div class="big2">{{ bank.inbank + bank.abstract }} <small>papers in the bank</small></div>
+      <div class="hint">{{ '{:,}'.format(idx.chunks) }} searchable passages ({{ (100 * idx.embedded / idx.chunks)|round|int if idx.chunks else 0 }}% prepared for meaning search).<br>{{ bank.total }} received{% if bank.abstract %} · {{ bank.abstract }} abstract only{% endif %} · {{ bank.total - bank.inbank - bank.abstract }} set aside.</div></div>
+    <div class="sumbox"><div class="lab">Extraction schema</div>
+      {% if view %}<div class="big2">{{ fields.standard + fields.customized + fields.custom }} <small>fields</small></div>
+      <div class="hint">{{ extracted }} of {{ bank.inbank + bank.abstract }} papers read in detail so far.</div>
+      <div class="hint">{{ fields.standard }} standard · {{ fields.customized }} customized · {{ fields.custom }} added. {% if approved %}Approved.{% else %}<strong class="warn-text">Not approved yet.</strong>{% endif %}</div>
+      {% else %}<div class="hint">Not started yet.</div>{% endif %}</div>
+    <div class="sumbox"><div class="lab">Sample check</div>
+      {% if score and score.overall.reviewed %}<div class="big2">{{ score.overall.pct }}% <small>correct</small></div><div class="hint">{{ score.overall.reviewed }} answers marked.</div>
+      {% else %}<div class="hint">Not done. A 15-paper check is recommended before reading everything.</div>{% endif %}</div>
+  </div>
+</section>
+
+<ol class="checklist">
+  {% for title, where, href, done, rec, note in items %}
+  <li class="{{ 'done' if done }}">
+    <a href="{{ href }}">
+      <span class="no" aria-hidden="true">{% if done %}✓{% else %}{{ '%02d' % loop.index }}{% endif %}</span>
+      <span class="what"><span class="ttl">{{ title }}{% if rec %} <em class="rec">recommended</em>{% endif %}{% if done %}<span class="sr-only"> (done)</span>{% endif %}</span>
+        <span class="where mono">{{ where }}</span>{% if note %}<span class="note">{{ note }}</span>{% endif %}</span>
+      <span class="go" aria-hidden="true">→</span>
+    </a>
+  </li>
+  {% endfor %}
+</ol>
+{% endblock %}

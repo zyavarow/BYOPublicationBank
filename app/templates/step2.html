@@ -173,10 +173,10 @@
 </section>
 </div>
 
-<div class="footer">
+{% if not org_launched(org) %}<div class="footer">
   <a class="btn ghost" href="/org/{{ org.folder }}/step/1">← Look</a>
   <a class="btn" href="/org/{{ org.folder }}/step/3">Save &amp; continue: Clean up →</a>
-</div>
+</div>{% endif %}
 <script src="{{ static_v('js/step2.js') }}"></script>
 <script>
 (function () {

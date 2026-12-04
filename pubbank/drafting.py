@@ -203,7 +203,7 @@ def free_copy(conn, org_id, p):
     ncbi.use_org(org_id)
     email = ncbi.settings()[0]
     if not email:
-        return {"status": "unknown", "url": "", "note": "Add your organization's PubMed contact email (New papers page) so free copies can be looked up."}
+        return {"status": "unknown", "url": "", "note": "Add your organization's PubMed contact email (Settings > Connections) so free copies can be looked up."}
     try:
         r = requests.get(f"https://api.unpaywall.org/v2/{p['doi']}", params={"email": email}, timeout=20, headers={"User-Agent": "byo-publication-bank/1.0"})
         if r.status_code == 404:

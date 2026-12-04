@@ -139,7 +139,7 @@ def compose(org_name, folder, color, sections, reminders, quiet, test=False, log
     if quiet:
         t.append("Checked, nothing new: " + ", ".join(quiet) + ".")
     t.append("")
-    t.append(f"Review and choose which to add:\n{review}" if review else "Open the publication bank and choose Review papers.")
+    t.append(f"Review and choose which to add:\n{review}" if review else "Open the publication bank and go to Papers > Review queue.")
     t.append("\nNothing is added to the library until someone approves it. You receive this because an administrator chose you as a recipient for these searches.")
     text = "\n".join(t) + "\n"
 
@@ -171,9 +171,9 @@ def compose(org_name, folder, color, sections, reminders, quiet, test=False, log
         h.append(f'<p style="margin:18px 0 0;color:#6b6457">Checked, nothing new: {esc(", ".join(quiet))}.</p>')
     if review:
         h.append(f'<p style="margin:28px 0"><a href="{esc(review)}" style="font-family:Arial,sans-serif;font-size:13px;letter-spacing:.06em;text-transform:uppercase;'
-                 f'background:{color};color:#ffffff;text-decoration:none;padding:12px 20px;display:inline-block">Review papers</a></p>')
+                 f'background:{color};color:#ffffff;text-decoration:none;padding:12px 20px;display:inline-block">Open the review queue</a></p>')
     else:
-        h.append('<p style="margin:28px 0">Open the publication bank and choose Review papers.</p>')
+        h.append('<p style="margin:28px 0">Open the publication bank and go to Papers > Review queue.</p>')
     h.append('<p style="font-family:Arial,sans-serif;font-size:12px;color:#6b6457">Nothing is added to the library until someone approves it. '
              'You receive this because an administrator chose you as a recipient for these searches.</p></div>')
     return subject, text, "".join(h)

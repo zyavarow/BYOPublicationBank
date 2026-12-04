@@ -11,6 +11,22 @@ OPTIONS_LOCKED = {"study_type"}          # study types stay identical everywhere
 KIND_LABELS = {"pick_one": "Pick one", "pick_many": "Pick several", "text_list": "Free text"}
 
 
+PLACEHOLDER = "(Not written yet.) Describe the disease or topic this library is about"     # the starting description when the organization has none
+
+
+def ensure_overlay(folder, description=""):
+    """Make the starting template the first time the Extraction schema page opens, so there is no separate first screen. Uses the
+    organization's one-line description when it is long enough; otherwise a placeholder that must be replaced before the schema is approved."""
+    if overlay_path(folder) is None:
+        d = (description or "").strip()
+        create_overlay(folder, d if len(d) >= 10 else PLACEHOLDER)
+
+
+def needs_description(view):
+    """True while the template still has the placeholder instead of a real description of the library."""
+    return bool(view) and (view.get("disease") or "").strip().startswith("(Not written yet.)")
+
+
 def overlay_path(folder):
     p = orgs.ORGS_DIR / folder / "overlay.xlsx"
     return p if p.exists() else None

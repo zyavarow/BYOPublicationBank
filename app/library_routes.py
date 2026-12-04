@@ -24,16 +24,17 @@ def register(app, page, org_or_404, org_id):
         filters = library.parse_filters(qp.getlist("f"), cats)
         kind = qp.get("kind") if qp.get("kind") in library.TEXT_KINDS else ""
         supp = "yes" if qp.get("supp") == "yes" else ""
+        pre = qp.get("pre") if qp.get("pre") in ("yes", "no") else ""
         sort = qp.get("sort") if qp.get("sort") in library.SORTS else "added"
-        chosen = library.select(papers, q, filters, kind, supp, sort)
-        return papers, cats, chosen, dict(q=q, filters=filters, kind=kind, supp=supp, sort=sort)
+        chosen = library.select(papers, q, filters, kind, supp, sort, pre)
+        return papers, cats, chosen, dict(q=q, filters=filters, kind=kind, supp=supp, sort=sort, pre=pre)
 
     def _query(state, **change):
         """The address of this list with some settings changed (used by pages and by removing one filter)."""
         s = {**state, **change}
         pairs = [("q", s["q"])] if s["q"] else []
         pairs += [("f", f"{cid}:{v}") for cid, vals in s["filters"].items() for v in vals]
-        pairs += [(k, s[k]) for k in ("kind", "supp") if s[k]]
+        pairs += [(k, s[k]) for k in ("kind", "supp", "pre") if s[k]]
         if s["sort"] != "added":
             pairs.append(("sort", s["sort"]))
         if s.get("page", 1) > 1:
@@ -74,10 +75,10 @@ def register(app, page, org_or_404, org_id):
             _papers, cats, chosen, _state = _selection(request, conn, org)
         buf = io.StringIO()
         w = csv.writer(buf)
-        w.writerow(["Title", "Text", "Published", "Added to the bank", "First author", "Last author", "All authors", "Journal", "PubMed ID", "DOI",
+        w.writerow(["Title", "Text", "Preprint (not peer reviewed)", "Published", "Added to the bank", "First author", "Last author", "All authors", "Journal", "PubMed ID", "DOI",
                     "Supplements"] + [c["label"] for c in cats])
         for p in chosen:
-            w.writerow([p["title"], library.TEXT_KINDS[p["kind"]] + (" (preprint)" if p["preprint"] else ""), p["published"], p["added"].date().isoformat(),
+            w.writerow([p["title"], library.TEXT_KINDS[p["kind"]], "yes" if p["preprint"] else "no", p["published"], p["added"].date().isoformat(),
                         p["first"], p["last"], "; ".join(p["authors"]), p["journal"], p["pmid"] or "", p["doi"],
                         "; ".join(s["label"] + (f" <{s['url']}>" if s["url"] else " (uploaded file)") for s in p["supps"])]
                        + ["; ".join(p["values"].get(c["id"], [])) for c in cats])

@@ -1,7 +1,12 @@
 """Read side of the publication bank: the list shown on setup screen 2 and its counts."""
 
 import html as _html
+import os as _os
 import re as _re
+
+# The largest library a bank is built for (search, the Library list and imports are tested to this size). Not a hard stop: imports beyond it still
+# work, but the Add papers page warns. One installation can raise it with the PUBBANK_MAX_PAPERS setting.
+MAX_PAPERS = int(_os.environ.get("PUBBANK_MAX_PAPERS") or 5000)
 
 
 def clean_title(t):

@@ -27,7 +27,7 @@ PMC_BATCH = 20
 XLINK = "{http://www.w3.org/1999/xlink}href"
 SUPP_FILENAME = re.compile(r"(?i)(supp|appendix|\bmmc\d|\besm\d|\bsi\b)")
 SORTS = {"added": "Date added (newest first)", "published": "Date published (newest first)", "title": "Title (A-Z)", "author": "First author (A-Z)"}
-TEXT_KINDS = {"pdf": "PDF", "fulltext": "Full text (PubMed Central)", "abstract": "Abstract only"}
+TEXT_KINDS = {"pdf": "PDF", "fulltext": "Full text (PubMed Central or Europe PMC)", "abstract": "Abstract only"}
 
 
 # ---------------------------------------------------------------------------------------------- filling in details
@@ -270,8 +270,34 @@ def _surname(name):
     return parts[-1] if parts else ""
 
 
+_CACHE = {}               # org id -> (fingerprint, time built, papers, categories): the list is rebuilt only when something changed
+CACHE_SECONDS = 600
+
+
+def _fingerprint(conn, org_id, folder):
+    """Changes whenever papers, extractions, supplements or the extraction schema change (title edits are caught by the 10-minute limit)."""
+    r = conn.execute("""SELECT (SELECT count(*) || ':' || coalesce(max(id), 0) FROM extractions WHERE org_id = %s),
+                               (SELECT count(*) || ':' || coalesce(max(id), 0) || ':' || count(*) FILTER (WHERE in_bank) || ':' ||
+                                       coalesce(max(pub_date_checked_at)::text, '') || ':' || coalesce(max(supp_checked_at)::text, '') FROM papers WHERE org_id = %s),
+                               (SELECT count(*) || ':' || coalesce(max(id), 0) FROM paper_supplements WHERE org_id = %s)""",
+                     (org_id, org_id, org_id)).fetchone()
+    p = schema_edit.overlay_path(folder)
+    return tuple(r) + (p.stat().st_mtime if p else 0,)
+
+
 def load(conn, org_id, folder):
-    """Every paper in the bank with its details and extraction (one query each; a few hundred papers is quick)."""
+    """Every paper in the bank with its details and extraction. Built once and kept in memory until something changes, so a library of
+    5,000 papers (about 65 MB of extraction data) is read once, not on every page view."""
+    fp = _fingerprint(conn, org_id, folder)
+    hit = _CACHE.get(org_id)
+    if hit and hit[0] == fp and time.time() - hit[1] < CACHE_SECONDS:
+        return hit[2], hit[3]
+    papers, cats = _build(conn, org_id, folder)
+    _CACHE[org_id] = (fp, time.time(), papers, cats)
+    return papers, cats
+
+
+def _build(conn, org_id, folder):
     cats = categories(folder)
     results = {pid: res for pid, res in conn.execute(
         """SELECT DISTINCT ON (e.paper_id) e.paper_id, e.result FROM extractions e JOIN papers p ON p.id = e.paper_id
@@ -324,7 +350,7 @@ def parse_filters(pairs, cats):
     return out
 
 
-def select(papers, q="", filters=None, kind="", supp="", sort="added"):
+def select(papers, q="", filters=None, kind="", supp="", sort="added", pre=""):
     """Papers matching the search words (title, authors, journal, IDs or any extracted value), every chosen filter
     (values in one category: any of them; different categories: all of them), the kind of text and supplements."""
     words = [w for w in re.split(r"\s+", (q or "").lower().strip()) if w]
@@ -339,6 +365,8 @@ def select(papers, q="", filters=None, kind="", supp="", sort="added"):
         if kind in TEXT_KINDS and p["kind"] != kind:
             continue
         if supp == "yes" and not p["supps"]:
+            continue
+        if (pre == "yes" and not p["preprint"]) or (pre == "no" and p["preprint"]):
             continue
         out.append(p)
     if sort == "published":

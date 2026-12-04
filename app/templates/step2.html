@@ -5,6 +5,10 @@
 <h1>Build the publication bank</h1>
 {% if flash %}<div class="flash{{ ' err' if flash_error }}" role="{{ 'alert' if flash_error else 'status' }}">{{ flash }}</div>{% endif %}
 <p class="lede">Three ways in. Use whichever matches what you have, and mix them freely: each paper is added once, even if it arrives by more than one route.</p>
+{% set n_bank = (counts.inbank or 0) + (counts.abstract or 0) %}
+{% if n_bank >= max_papers %}<div class="flash err" role="alert">This bank has {{ '{:,}'.format(n_bank) }} papers, more than the {{ '{:,}'.format(max_papers) }} a bank is built for. Adding more still works, but search and the Library list may slow down. If you need a larger bank, ask the person who runs this installation.</div>
+{% elif n_bank >= max_papers * 0.9 %}<div class="flash" role="status">This bank has {{ '{:,}'.format(n_bank) }} papers, close to the {{ '{:,}'.format(max_papers) }} a bank is built for.</div>
+{% else %}<p class="hint">A bank holds up to {{ '{:,}'.format(max_papers) }} papers{% if n_bank %}; this one has {{ '{:,}'.format(n_bank) }}{% endif %}.</p>{% endif %}
 
 <div id="addCard" data-folder="{{ org.folder }}"{% if running_job %} data-running="{{ running_job }}"{% endif %}>
   <div class="routes" role="tablist">

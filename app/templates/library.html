@@ -17,6 +17,9 @@
       <select id="l-sort" name="sort">{% for k, label in sorts.items() %}<option value="{{ k }}"{{ ' selected' if k == state.sort }}>{{ label }}</option>{% endfor %}</select></div>
     <div class="g1"><label class="lab" for="l-kind">Text</label>
       <select id="l-kind" name="kind"><option value="">Any</option>{% for k, label in kinds.items() %}<option value="{{ k }}"{{ ' selected' if k == state.kind }}>{{ label }}</option>{% endfor %}</select></div>
+    <div class="g1"><label class="lab" for="l-pre">Preprints</label>
+      <select id="l-pre" name="pre"><option value="">Include preprints</option><option value="no"{{ ' selected' if state.pre == 'no' }}>Leave out preprints</option>
+        <option value="yes"{{ ' selected' if state.pre == 'yes' }}>Only preprints</option></select></div>
     <button class="btn small" type="submit">Search</button>
   </div>
   <label class="check mt-s"><input type="checkbox" name="supp" value="yes"{{ ' checked' if state.supp }}> Only papers with supplementary files</label>
@@ -45,14 +48,14 @@
 
 <div class="libsummary">
   <span><strong>Showing {{ matching }}</strong> of {{ total }} papers{% if pages > 1 %} · page {{ pageno }} of {{ pages }}{% endif %}</span>
-  {% if active or state.q or state.kind or state.supp %}<a class="lnk" href="/org/{{ f }}/papers">Clear all</a>{% endif %}
+  {% if active or state.q or state.kind or state.supp or state.pre %}<a class="lnk" href="/org/{{ f }}/papers">Clear all</a>{% endif %}
   <a class="lnk" href="/org/{{ f }}/papers/export.csv{{ export_q }}">Download this list (CSV)</a>
 </div>
 {% if active %}<div class="chips activefilters">{% for label, v, href in active %}<a class="chip mine" href="/org/{{ f }}/papers{{ href }}" title="Remove this filter">{{ label }}: {{ v }} ✕</a>{% endfor %}</div>{% endif %}
 
 {% if not papers %}<p class="plain">No papers match. Try fewer words or filters.</p>{% else %}
 <table class="banktable libtable">
-  <thead><tr><th>Paper</th><th>Text</th><th>Published</th><th>Added</th><th>First author</th><th>Last author</th><th>Study type</th><th>Supplements</th></tr></thead>
+  <thead><tr><th>Paper</th><th>Preprint</th><th>Text</th><th>Published</th><th>Added</th><th>First author</th><th>Last author</th><th>Study type</th><th>Supplements</th></tr></thead>
   <tbody>
   {% for p in papers %}
   <tr>
@@ -63,7 +66,8 @@
         <dl>{% for c in cats %}{% if p['values'].get(c.id) %}<dt>{{ c.label }}</dt><dd>{{ p['values'][c.id]|join('; ') }}</dd>{% endif %}{% endfor %}</dl>
       </details>
       {% else %}<div class="n">Not extracted yet</div>{% endif %}</td>
-    <td data-label="Text">{% if p.kind == 'abstract' %}<span class="tag warn">Abstract only</span>{% elif p.kind == 'pdf' %}<span class="tag">PDF</span>{% else %}<span class="tag">Full text</span> <span class="hint">PubMed Central</span>{% endif %}{% if p.preprint %} <span class="tag">Preprint</span>{% endif %}</td>
+    <td data-label="Preprint">{% if p.preprint %}<span class="tag warn">Preprint</span> <span class="hint">not peer reviewed</span>{% else %}<span class="hint">No</span>{% endif %}</td>
+    <td data-label="Text">{% if p.kind == 'abstract' %}<span class="tag warn">Abstract only</span>{% elif p.kind == 'pdf' %}<span class="tag">PDF</span>{% else %}<span class="tag">Full text</span> <span class="hint">{{ 'Europe PMC' if p.preprint else 'PubMed Central' }}</span>{% endif %}</td>
     <td data-label="Published" class="nowrap">{{ p.published or '—' }}</td>
     <td data-label="Added" class="nowrap">{{ p.added.strftime('%b %d, %Y').replace(' 0', ' ') }}</td>
     <td data-label="First author">{{ p.first or '—' }}</td>
@@ -141,7 +145,7 @@
 (function () {
   // filters apply as soon as a box is ticked; the "Find a value" box narrows a long list
   const form = document.getElementById("libForm");
-  for (const c of form.querySelectorAll(".facetvals input, input[name=supp], #l-sort, #l-kind")) c.addEventListener("change", () => form.submit());
+  for (const c of form.querySelectorAll(".facetvals input, input[name=supp], #l-sort, #l-kind, #l-pre")) c.addEventListener("change", () => form.submit());
   for (const box of form.querySelectorAll(".facetfind")) box.addEventListener("input", () => {
     const t = box.value.toLowerCase();
     for (const li of box.nextElementSibling.children) li.hidden = t && !li.textContent.toLowerCase().includes(t);

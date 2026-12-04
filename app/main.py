@@ -524,7 +524,7 @@ def step2(request: Request, folder: str, q: str = "", status: str = "", p: int =
         items, total, pages, p = bank.page(conn, oid, q.strip(), status, p)
         idx = search_index.status(conn, oid)
         ncbi_status = ncbi.status(conn, oid)
-    return _page(request, "step2.html", org=org, idx=idx, ncbi=ncbi_status, has_schema=bool(samples.template_path(folder)), flash=err or msg, flash_error=bool(err), running_job=sources.running_import(oid), counts=counts, items=items, total=total, pages=pages, p=p, q=q, status=status,
+    return _page(request, "step2.html", org=org, max_papers=bank.MAX_PAPERS, idx=idx, ncbi=ncbi_status, has_schema=bool(samples.template_path(folder)), flash=err or msg, flash_error=bool(err), running_job=sources.running_import(oid), counts=counts, items=items, total=total, pages=pages, p=p, q=q, status=status,
                  statuses=bank.STATUS_LABELS)
 
 

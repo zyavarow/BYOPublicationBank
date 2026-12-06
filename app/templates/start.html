@@ -1,5 +1,6 @@
 {% extends "auth_base.html" %}
 {% block title %}Create a publication bank · BYO Publication Bank{% endblock %}
+{% block authclass %}{% if state == 'form' %} wide{% endif %}{% endblock %}
 {% block auth %}
 {% if state == 'unavailable' %}
 <h1>Not available yet</h1>
@@ -36,12 +37,12 @@
 
 {% else %}
 <h1>Create a publication bank</h1>
-<p class="tagline">Build a searchable library of your organization's research papers. During the beta this is open to approved addresses. Enter yours and we will email you a link.</p>
+<p class="tagline">Build a searchable library of your organization's research papers. During the beta this is open to approved addresses.</p>
 {% if err %}<div class="flash err" role="alert">{{ err }}</div>{% endif %}
-<form method="post" action="/start">
-  <div><label class="lab" for="email">Email</label><input type="email" id="email" name="email" value="{{ email }}" autocomplete="username" required autofocus></div>
-  <button class="btn" type="submit">Email me a link</button>
-</form>
-<p class="after">Already have an account? <a href="/login">Sign in</a>.</p>
+<div class="doors">
+  {% with focus=True, new_email=email, email="" %}{% include "_box_start.html" %}{% endwith %}
+  {% with focus=False, email="" %}{% include "_box_signin.html" %}{% endwith %}
+</div>
+{% if mode != 'password' %}<p class="after small">Link not arriving? Check your spam folder, or ask an administrator of your organization.</p>{% endif %}
 {% endif %}
 {% endblock %}

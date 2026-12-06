@@ -30,7 +30,9 @@ def _recent(conn, action, like):
 
 def register(app, page):
     def _start_page(request, state="form", status_code=200, **kw):
-        ctx = dict(state=state, email="", err="", rname="", note="", local_link="", minutes=SIGNUP_MINUTES)
+        # mode, mail_ready, next and can_start feed the two boxes ("Start a new bank" and "Sign in") shared with the sign-in page
+        ctx = dict(state=state, email="", err="", rname="", note="", local_link="", minutes=SIGNUP_MINUTES,
+                   mode=auth.login_mode(), mail_ready=mailer.configured(), next="/", can_start=True)
         ctx.update(kw)
         return page(request, "start.html", status_code=status_code, **ctx)
 

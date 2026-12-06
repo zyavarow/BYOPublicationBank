@@ -81,7 +81,9 @@ def register(app, page):
         return r
 
     def _login_page(request, status_code=200, **kw):
-        ctx = dict(next="/", err="", info="", email="", mail_ready=mailer.configured(), mode=auth.login_mode())
+        # can_start: whether the "Start a new bank" box can send its sign-up link (same test as the Create page itself)
+        ctx = dict(next="/", err="", info="", email="", mail_ready=mailer.configured(), mode=auth.login_mode(),
+                   can_start=mailer.configured() or (not auth.HOSTED and _local_request(request)))
         ctx.update(kw)
         return page(request, "login.html", status_code=status_code, **ctx)
 

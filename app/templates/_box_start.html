@@ -1,0 +1,14 @@
+{# The "Start a new bank" box, shown on both the sign-in page and the Create page. Needs: can_start, new_email (optional), focus. #}
+<section class="door">
+  <h2>Start a new bank</h2>
+  {% if can_start %}
+  <p>Approved to create a bank for your organization? We'll email you a link to set up your account.</p>
+  <form method="post" action="/start">
+    <div><label class="lab" for="new_email">Email</label><input type="email" id="new_email" name="email" value="{{ new_email }}" autocomplete="email" required{% if focus %} autofocus{% endif %}></div>
+    <button class="btn" type="submit">Create a publication bank</button>
+  </form>
+  {% else %}
+  <p>This site cannot send email yet, so new banks cannot be created here.</p>
+  {% endif %}
+  <p class="small">Joining an existing bank? Use the link in your invitation email.</p>
+</section>

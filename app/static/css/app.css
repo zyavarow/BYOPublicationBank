@@ -670,6 +670,16 @@ details.how .held { margin: 6px 0; padding: 8px 12px; background: var(--warn-bg)
 .altsign { margin-top: 22px; text-align: left; border-top: 1px solid var(--line); padding-top: 14px; } .altsign > summary { cursor: pointer; font: 600 11px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--link); }
 .altsign form { display: flex; flex-direction: column; gap: 18px; margin-top: 16px; border-top: 0; padding-top: 0; }
 .after.small { font-size: 14.5px; margin-top: 14px; padding-top: 10px; }
+/* sign-in and Create pages: two boxes of equal weight, "Sign in" and "Start a new bank"; side by side on wide screens, stacked on phones */
+.authpage.wide:has(.doors) { max-width: 820px; }
+.doors { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: stretch; text-align: left; }
+.door { border: 2px solid var(--ink); background: #fff; padding: 22px 22px 20px; display: flex; flex-direction: column; }
+.door h2 { font-size: 26px; margin: 0 0 8px; line-height: 1.15; }
+.door > p { margin: 0 0 18px; font-size: 16px; line-height: 1.5; color: #3B362D; }
+.door form { border-top: 0; padding-top: 0; gap: 18px; }
+.door .small { margin: 16px 0 0; padding-top: 12px; border-top: 1px solid var(--line); font-size: 14.5px; line-height: 1.45; color: var(--label); }
+.door .btn { width: 100%; }
+@media (max-width: 700px) { .doors { grid-template-columns: 1fr; } }
 .fbbox { margin: 16px 0 6px; padding: 12px 0; border-top: 1px solid var(--line); }
 .fbrow { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; } .fbrow .lab2 { font: 500 12px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
 .fbrow .btn.line.on { background: var(--ink); color: #fff; }

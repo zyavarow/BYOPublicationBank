@@ -277,7 +277,7 @@ CACHE_SECONDS = 600
 def _fingerprint(conn, org_id, folder):
     """Changes whenever papers, extractions, supplements or the extraction schema change (title edits are caught by the 10-minute limit)."""
     r = conn.execute("""SELECT (SELECT count(*) || ':' || coalesce(max(id), 0) FROM extractions WHERE org_id = %s),
-                               (SELECT count(*) || ':' || coalesce(max(id), 0) || ':' || count(*) FILTER (WHERE in_bank) || ':' ||
+                               (SELECT count(*) || ':' || coalesce(max(id), 0) || ':' || count(*) FILTER (WHERE in_bank) || ':' || count(*) FILTER (WHERE is_preprint) || ':' ||
                                        coalesce(max(pub_date_checked_at)::text, '') || ':' || coalesce(max(supp_checked_at)::text, '') FROM papers WHERE org_id = %s),
                                (SELECT count(*) || ':' || coalesce(max(id), 0) FROM paper_supplements WHERE org_id = %s)""",
                      (org_id, org_id, org_id)).fetchone()

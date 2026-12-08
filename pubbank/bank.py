@@ -51,6 +51,36 @@ def repair_supplement_keepers_once(conn):
     return n
 
 
+# Preprints, however the paper entered the bank. PubMed lists medRxiv/bioRxiv/Research Square preprints with the publication type
+# "Preprint"; papers without that are recognized by the preprint server's name or DOI. 10.1101/ is shared with Cold Spring Harbor journals
+# (Genes Dev 10.1101/gad..., Genome Res 10.1101/gr...), whose DOIs carry letters, so only the dated or plain-number bioRxiv/medRxiv forms count.
+PREPRINT_JOURNAL = _re.compile(r"(?i)(?<![a-z])(biorxiv|medrxiv|chemrxiv|arxiv|research square|ssrn|preprints\.org)(?![a-z])")
+PREPRINT_DOI = _re.compile(r"(?i)^10\.1101/(\d{4}\.\d{2}\.\d{2}\.\d+|\d{5,})(v\d+)?$"
+                           r"|^10\.21203/rs\.|^10\.48550/arxiv\.|^10\.2139/ssrn\.|^10\.20944/preprints|^10\.26434/chemrxiv")
+
+
+def looks_like_preprint(rec):
+    """True for a preprint: PubMed type 'Preprint', a preprint server as the journal, or a preprint server's DOI."""
+    types = rec.get("pub_types") or []
+    return bool("Preprint" in types or PREPRINT_JOURNAL.search(rec.get("journal") or "")
+                or PREPRINT_DOI.search((rec.get("doi") or "").strip()))
+
+
+def flag_preprints(conn, org_id):
+    """Label as preprints this organization's papers that look like one (never removes a label). Returns how many were newly labelled."""
+    rows = conn.execute("SELECT id, journal, doi, pub_types FROM papers WHERE org_id = %s AND NOT is_preprint", (org_id,)).fetchall()
+    ids = [pid for pid, journal, doi, types in rows if looks_like_preprint({"journal": journal, "doi": doi, "pub_types": types})]
+    if ids:
+        conn.execute("UPDATE papers SET is_preprint = true WHERE id = ANY(%s)", (ids,))
+        conn.commit()
+    return len(ids)
+
+
+def flag_preprints_everywhere(conn):
+    """Run flag_preprints for every organization (at start-up: papers added before preprints were recognized this way). Cheap; safe to repeat."""
+    return sum(flag_preprints(conn, oid) for (oid,) in conn.execute("SELECT DISTINCT org_id FROM papers").fetchall())
+
+
 def clean_title(t):
     """Titles from PubMed sometimes carry markup such as <sup>6</sup> or &lt;; show them as plain text."""
     return _re.sub(r"\s+", " ", _html.unescape(_re.sub(r"<[^>]+>", "", _html.unescape(t or "")))).strip()
@@ -150,6 +180,7 @@ WHERE org_id = %s
 def apply_rules(conn, org_id):
     """Recompute papers.in_bank / bank_reason for one organization (respects the reviewer's Keep / Exclude decisions)."""
     fix_supplement_keepers(conn, org_id)
+    flag_preprints(conn, org_id)
     conn.execute("UPDATE papers SET source = 'pdf' WHERE org_id = %s AND source IS NULL", (org_id,))
     conn.execute("UPDATE papers SET text_level = 'full_text' WHERE org_id = %s AND source = 'pdf' AND text_level IS NULL AND parse_status = 'ok'",
                  (org_id,))

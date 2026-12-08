@@ -17,7 +17,7 @@ from datetime import date, datetime, timezone
 from Bio import Entrez
 from rapidfuzz import fuzz
 
-from pubbank import apikey, ncbi
+from pubbank import apikey, bank, ncbi
 from pubbank.db import Jsonb, connect
 from pubbank.sections import section_kind
 
@@ -487,7 +487,7 @@ def save_paper(conn, org_id, rec, source, sections=None):
          "reference_list" if source == "reference_list" else "pmid_list", "pubmed" if rec.get("pmid") else "reference",
          100.0 if rec.get("pmid") else None, rec.get("title"), Jsonb(rec.get("authors") or []), rec.get("journal"), rec.get("year"),
          abstract or None, Jsonb(types), full_text or None, Jsonb(secs), in_bank, reason, source, level, bool(bad),
-         ("retracted" if any("Retract" in t for t in bad) else bad[0]) if bad else None, bool(rec.get("is_preprint")),
+         ("retracted" if any("Retract" in t for t in bad) else bad[0]) if bad else None, bool(rec.get("is_preprint")) or bank.looks_like_preprint(rec),
          rec.get("pub_date"), rec.get("pub_date_precision"), datetime.now(timezone.utc) if rec.get("pmid") and "pub_date" in rec else None))
     conn.commit()
     return level

@@ -223,6 +223,10 @@ def run_migrations():
         restored = bank.repair_supplement_keepers_once(conn)
     if restored:
         print(f"Restored {restored} papers whose supplement had been kept in their place")
+    with connect() as conn:                        # preprints added by PubMed ID, PDF or reference list (before they were recognized that way)
+        flagged = bank.flag_preprints_everywhere(conn)
+    if flagged:
+        print(f"Labelled {flagged} papers as preprints")
     with connect() as conn:                        # pgvector (database-side search): set up when the database offers it; harmless where it does not
         if pgvec.ensure_schema(conn):
             threading.Thread(target=_pgvector_catch_up, daemon=True).start()

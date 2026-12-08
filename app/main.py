@@ -24,7 +24,7 @@ from starlette.concurrency import run_in_threadpool  # noqa: E402
 
 from app import access, alerts_routes, auth_routes, drafting_routes, feedback_routes, library_routes, signup_routes, terms_routes  # noqa: E402
 from app.colors import guide_colors, logo_colors, pull_colors  # noqa: E402
-from pubbank import adminlog, alerts, allowlist, ncbi, apikey, ask as asker, auth, bundle, erase, feedback, mailer, migrations, quotes, registry, bank, batch_run, index as search_index, orgs, overlay_edit, pdfs, pgvec, review, samples, schema_ai, schema_edit, search, sources, terms, topic  # noqa: E402
+from pubbank import adminlog, alerts, allowlist, ncbi, apikey, ask as asker, auth, bundle, erase, feedback, mailer, migrations, quotes, registry, bank, batch_run, index as search_index, orgs, overlay_edit, pdfs, pgvec, review, samples, schema_ai, schema_edit, search, sources, terms, topic, version  # noqa: E402
 from pubbank.db import connect  # noqa: E402
 
 LINK_KEY = re.compile(r"^(/(?:invite|signin)/)[^/?\s]+")
@@ -91,7 +91,9 @@ templates.env.globals["role_label"] = _role_label
 templates.env.globals["org_choices"] = _org_choices
 templates.env.globals["login_mode"] = auth.login_mode          # password, both or link: templates show the matching sign-in controls
 templates.env.globals["test_env"] = os.environ.get("PUBBANK_ENV", "").strip().lower() == "test"      # shows the TEST ENVIRONMENT bar on every page
-templates.env.globals["money"] = lambda v: "under 1 cent" if v < 0.01 else f"${v:.2f}"
+templates.env.globals["app_version"] = version.VERSION             # "Beta · v0.9.0" in every page footer
+templates.env.globals["code_id"] = version.code_id                  # the exact code running, shown to the owner in the footer
+templates.env.globals["money"] =lambda v: "under 1 cent" if v < 0.01 else f"${v:.2f}"
 
 
 def _lum(hex_color):

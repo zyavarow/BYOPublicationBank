@@ -25,6 +25,7 @@
     <dt>Where</dt><dd>{{ d.where }}{% if d.org %} · {{ org_names.get(d.org, d.org) }}{% endif %} <code class="fbpath">{{ d.page }}</code></dd>
     <dt>Who</dt><dd>{{ d.name or '(deleted account)' }}{% if d.role %} · {{ d.role }}{% endif %}{% if d.email and d.email != d.name %} <span class="hint">{{ d.email }}</span>{% endif %}</dd>
     {% if d.screen_width %}<dt>Screen</dt><dd>{{ d.screen_width }} px wide{{ ' (phone)' if d.screen_width < 600 }}</dd>{% endif %}
+    {% if d.app_version %}<dt>Version</dt><dd>v{{ d.app_version }}{% if d.code_id %} <span class="hint">code {{ d.code_id }}</span>{% endif %}</dd>{% endif %}
     {% if d.context %}<dt>Context</dt><dd>{{ d.context }}</dd>{% endif %}
   </dl>
   <p class="plain fbmsg">{{ d.message }}</p>

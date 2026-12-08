@@ -29,7 +29,7 @@
 {% if flash %}<div class="flash {{ 'err' if flash_error else '' }}" role="status">{{ flash }}</div>{% endif %}
 {% block body %}{% endblock %}
 </main>
-<footer class="sitefoot"><span class="betabadge">Beta</span>
+<footer class="sitefoot"><span class="betabadge">Beta</span><span class="appver">v{{ app_version }}{% if request.state.user and request.state.user.is_super and code_id() %} · code {{ code_id() }}{% endif %}</span>
   <a href="/legal/member-terms">Member Terms</a> · <a href="/legal/privacy-notice">Privacy Notice</a> · <a href="/legal/service-providers">Service Providers</a></footer>
 {% if request.state.user %}{% include "_feedback.html" %}{% endif %}
 <script src="{{ static_v('js/progress.js') }}"></script>

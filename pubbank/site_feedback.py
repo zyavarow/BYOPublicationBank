@@ -7,6 +7,8 @@ search words), page title, tab and sub-tab, organization and role, screen width,
 import re
 from datetime import datetime, timezone
 
+from pubbank import version
+
 TOPICS = {
     "broken": "Something is broken",
     "confusing": "Something is confusing",
@@ -40,18 +42,20 @@ def save(conn, user, data, org_folder=None, role=None):
     except (TypeError, ValueError):
         width = None
     fid = conn.execute(
-        """INSERT INTO site_feedback (user_id, org_folder, role, topic, message, page_path, page_title, tab, subtab, screen_width, context)
-           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
+        """INSERT INTO site_feedback (user_id, org_folder, role, topic, message, page_path, page_title, tab, subtab, screen_width, context,
+                                      app_version, code_id)
+           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
         (user["id"], org_folder, role, topic, message, path, _short(data.get("title"), 200), _short(data.get("tab"), 60),
-         _short(data.get("subtab"), 60), width if width and 0 < width < 10000 else None, _short(data.get("context"), 1500))).fetchone()[0]
+         _short(data.get("subtab"), 60), width if width and 0 < width < 10000 else None, _short(data.get("context"), 1500),
+         version.VERSION, version.code_id() or None)).fetchone()[0]
     conn.commit()
     return fid, ""
 
 
 COLS = "f.id, f.created_at, coalesce(nullif(u.name, ''), u.email), u.email, f.org_folder, f.role, f.topic, f.message, f.page_path, f.page_title, " \
-       "f.tab, f.subtab, f.screen_width, f.context, f.status, f.owner_note, f.done_at"
+       "f.tab, f.subtab, f.screen_width, f.context, f.status, f.owner_note, f.done_at, f.app_version, f.code_id"
 KEYS = ["id", "created_at", "name", "email", "org", "role", "topic", "message", "page", "page_title", "tab", "subtab", "screen_width",
-        "context", "status", "owner_note", "done_at"]
+        "context", "status", "owner_note", "done_at", "app_version", "code_id"]
 
 
 def listing(conn, status="new", limit=500):
@@ -86,6 +90,13 @@ def as_json(rows):
     return [{k: (v.isoformat() if hasattr(v, "isoformat") else v) for k, v in d.items()} for d in rows]
 
 
+def _version_text(d):
+    """"v0.9.0 (code 1a2b3c4)"; notes sent before versions were recorded say so."""
+    if not d.get("app_version"):
+        return "not recorded (sent before v0.9.0)"
+    return f"v{d['app_version']}" + (f" (code {d['code_id']})" if d.get("code_id") else "")
+
+
 def as_markdown(rows):
     """A readable file: one section per note, with where it came from first."""
     lines = [f"# Site feedback ({len(rows)} notes)", ""]
@@ -94,7 +105,8 @@ def as_markdown(rows):
                   f"- When: {d['created_at']:%Y-%m-%d %H:%M} UTC",
                   f"- Where: {d['where']} (`{d['page']}`){' · ' + d['org'] if d['org'] else ''}",
                   f"- Who: {d['name'] or '(deleted account)'}{' · ' + d['role'] if d['role'] else ''}",
-                  f"- Screen width: {d['screen_width']} px" if d["screen_width"] else "- Screen width: not known"]
+                  f"- Screen width: {d['screen_width']} px" if d["screen_width"] else "- Screen width: not known",
+                  f"- Version: {_version_text(d)}"]
         if d["context"]:
             lines.append(f"- Context: {d['context']}")
         if d["owner_note"]:

@@ -516,9 +516,9 @@ STAGE_NOTES = {
     "Fetching records from PubMed": "Looking up each paper's title, authors and abstract at PubMed. This is quick.",
     "Checking for open-access full text": "Downloading the full text of papers that PubMed Central makes free. Papers without it stay abstract-only.",
     "Looking up publication dates and supplements": "Getting each new paper's publication date and any supplementary files from PubMed. This is quick.",
-    "Preparing the new papers for search": "A new step is starting: each new paper is read and indexed so questions can find it.",
-    "Cutting papers into passages": "New step: splitting each paper into short passages. Every answer is cited to a passage.",
-    "Preparing papers for search": ("New step, and the slowest: the search model is reading each paper so questions can find it. "
+    "Preparing the new papers for search": "Each new paper is read and indexed so questions can find it.",
+    "Cutting papers into passages": "Splitting each paper into short passages. Every answer is cited to a passage.",
+    "Preparing papers for search": ("The search model is reading each paper so questions can find it. "
                                     "You can close this window; it keeps running on the server, so check back later on this page. "
                                     "If it is ever interrupted, a \"Not yet searchable\" notice lets you finish it."),
     "Building the search index": "Reading each paper so questions can find it. You can close this window; it keeps running on the server, so check back later.",

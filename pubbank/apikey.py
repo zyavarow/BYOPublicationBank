@@ -188,7 +188,18 @@ def test(key):
     except anthropic.APIConnectionError:
         return False, "Could not reach Anthropic to check the key. Check the internet connection and try again."
     except anthropic.APIStatusError as e:
-        return False, f"Anthropic returned an error ({e.status_code}) while checking the key."
+        return False, f"Anthropic returned an error ({e.status_code}) while checking the key." + _reason(e, key)
+
+
+def _reason(e, key):
+    """Anthropic's own explanation of a refusal (for example, no credits), with the key hidden, so the person knows what to fix."""
+    body = e.body if isinstance(e.body, dict) else {}
+    err = body.get("error") if isinstance(body.get("error"), dict) else body
+    why = str(err.get("message") or "").strip()
+    if not why:
+        return " Anthropic gave no reason. Check the account's Billing page and that this is an API key from the Claude Console."
+    why = scrub(why.replace(key, "[hidden]") if key else why)[:300]
+    return f' Anthropic said: "{why}"'
 
 
 def save(folder, key):

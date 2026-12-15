@@ -151,6 +151,22 @@ Each organization's own Anthropic key is stored **encrypted** in the database. T
 4. Without this variable, the site refuses to save a new key (it never falls back to plain text).
 5. A database copied to another installation needs that installation's keys re-entered unless it uses the same secret.
 
+## Optional: approve your meeting's guests automatically (calendar invite)
+
+During the beta, only addresses on Owner console > Access may create a bank. If the people you want to let in are the guests of one of your own calendar events (for the pilot, the AI Working Group meeting), the site can keep the list in step with that invite.
+
+1. In Google Calendar, open **Settings**, choose the calendar that holds the event, and scroll to **Integrate calendar**. Copy **Secret address in iCal format**. Anyone with this address can read that calendar, so do not paste it into chat or email.
+2. In Railway, on the **app service**, add two variables:
+   - `PUBBANK_ALLOWLIST_ICS_URL` = the secret address you copied
+   - `PUBBANK_ALLOWLIST_EVENT` = a word or phrase from the event's title, for example `AI Working Group` (capital letters do not matter)
+3. The change redeploys the site. Open Owner console > Access and press **Check the calendar now**. It should say how many guests it found.
+
+After that, the site checks the invite once a day. Someone on the invite who tries to sign up before the next check is let in straight away. Nobody is removed automatically: people who were added from the invite and have since left it are listed on the Access page for you to decide.
+
+If the secret address ever leaks, use **Reset** next to it in Google Calendar and put the new one in Railway.
+
+Separately, whenever someone asks for access or is turned away, the owner account gets an email (if email is set up), at most one a day per address. On the Test site, the owner's address must be in `PUBBANK_TEST_EMAIL_ALLOW` to receive these.
+
 ## Optional: PubMed settings (for importing papers by PubMed ID)
 
 Importing a list of PubMed IDs (or a reference-manager export) contacts NCBI's free public service. NCBI asks every user to identify themselves, so add these to the app service's variables:

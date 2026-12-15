@@ -6,7 +6,7 @@ import threading
 from fastapi import Form, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
-from pubbank import allowlist, auth, mailer, orgs
+from pubbank import allowlist, auth, calendar_feed, mailer, orgs
 from pubbank.db import connect
 
 
@@ -435,8 +435,13 @@ def register(app, page):
                 if request.state.user["is_super"]:         # the owner's invitation is the approval
                     allowlist.add(conn, e, "owner invitation", request.state.user["id"])
                     auth.audit(conn, request.state.user["id"], "allowlist_added", e)
+                elif calendar_feed.admit(conn, e):         # on the owner's calendar invite: added to the list now
+                    pass
                 else:
                     auth.audit(conn, request.state.user["id"], "admin_invite_blocked", f"{folder}|{e}"[:300])
+                    inviter = request.state.user
+                    who = f"{inviter['name'] or inviter['email']} ({inviter['email']}), an administrator of {orgs.load(folder)['name']}, "
+                    allowlist.alert_owner(conn, "admin_invite", e, mailer.base_url(request), details=who)
                     conn.commit()
                     return _people_page(request, folder, status=403,
                                         err=f"{e} is not approved to be an administrator during the beta. You can invite them as a member instead, or ask the installation owner to approve them.")

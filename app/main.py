@@ -24,7 +24,7 @@ from starlette.concurrency import run_in_threadpool  # noqa: E402
 
 from app import access, alerts_routes, auth_routes, drafting_routes, feedback_routes, library_routes, signup_routes, terms_routes  # noqa: E402
 from app.colors import guide_colors, logo_colors, pull_colors  # noqa: E402
-from pubbank import adminlog, alerts, allowlist, ncbi, apikey, ask as asker, auth, bundle, erase, feedback, mailer, migrations, quotes, registry, bank, batch_run, index as search_index, orgs, overlay_edit, pdfs, pgvec, review, samples, schema_ai, schema_edit, search, sources, terms, topic, version  # noqa: E402
+from pubbank import adminlog, alerts, allowlist, calendar_feed, ncbi, apikey, ask as asker, auth, bundle, erase, feedback, mailer, migrations, quotes, registry, bank, batch_run, index as search_index, orgs, overlay_edit, pdfs, pgvec, review, samples, schema_ai, schema_edit, search, sources, terms, topic, version  # noqa: E402
 from pubbank.db import connect  # noqa: E402
 
 LINK_KEY = re.compile(r"^(/(?:invite|signin)/)[^/?\s]+")
@@ -1380,6 +1380,7 @@ def start_watcher():
     """Keep any running batch moving, even if the page is closed."""
     threading.Thread(target=batch_run.watch_forever, daemon=True).start()
     threading.Thread(target=alerts.watch_forever, daemon=True).start()        # saved searches: runs what is due, adds approved papers, reads new ones within the monthly limit
+    threading.Thread(target=calendar_feed.watch_forever, daemon=True).start()  # once a day: guests on the owner's calendar invite join the beta allowlist
 
 
 def _synonyms(folder):

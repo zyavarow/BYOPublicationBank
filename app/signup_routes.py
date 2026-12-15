@@ -7,7 +7,7 @@ from fastapi import Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from app.auth_routes import _client_ip, _local_request
-from pubbank import allowlist, auth, mailer
+from pubbank import allowlist, auth, calendar_feed, mailer
 from pubbank.db import connect
 
 SIGNUP_MINUTES = 60
@@ -68,11 +68,12 @@ def register(app, page):
                     return _start_page(request, "sent", email=e)
                 token = auth.make_link(conn, e, None, None, None, purpose="login", minutes=auth.LOGIN_LINK_MINUTES)
                 url, subject, text = mailer.base_url(request) + "/signin/" + token, "Your BYO Publication Bank sign-in link", LOGIN_MAIL.format(minutes=auth.LOGIN_LINK_MINUTES, url="{url}")
-            elif allowlist.is_allowed(conn, e):
+            elif allowlist.is_allowed(conn, e) or calendar_feed.admit(conn, e):      # admit: on the owner's calendar invite, so added to the list now
                 token = auth.make_link(conn, e, None, None, None, purpose="signup", minutes=SIGNUP_MINUTES)
                 url, subject, text = mailer.base_url(request) + "/invite/" + token, "Create your BYO Publication Bank account", SIGNUP_MAIL.format(minutes=SIGNUP_MINUTES, url="{url}")
             else:
                 auth.audit(conn, None, "signup_blocked", f"{ip}|{e}"[:300])
+                allowlist.alert_owner(conn, "signup", e, mailer.base_url(request))
                 conn.commit()
                 return _start_page(request, "blocked", email=e)
             conn.commit()
@@ -95,13 +96,15 @@ def register(app, page):
             auth.audit(conn, None, "access_requested", f"{ip}|{e}"[:300])
             if not conn.execute("SELECT 1 FROM access_requests WHERE email = %s AND status = 'new'", (e,)).fetchone():
                 allowlist.add_request(conn, e, name, note)
+                allowlist.alert_owner(conn, "request", e, mailer.base_url(request), name=name, note=note)
             conn.commit()
         return _start_page(request, "requested", email=e)
 
     # ------------------------------------------------------------------------------------------ the owner's allowlist page
     def _list_page(request, msg="", err="", status_code=200):
         with connect() as conn:
-            ctx = dict(approved=allowlist.rows(conn), requests=allowlist.open_requests(conn), blocked=allowlist.blocked(conn))
+            ctx = dict(approved=allowlist.rows(conn), requests=allowlist.open_requests(conn), blocked=allowlist.blocked(conn),
+                       cal=calendar_feed.state(conn), owner_alerts=mailer.configured())
         return page(request, "allowlist.html", flash=err or msg, flash_error=bool(err), status_code=status_code, **ctx)
 
     def _back(msg="", err=""):
@@ -122,12 +125,24 @@ def register(app, page):
                 if allowlist.add(conn, e, "added by owner", request.state.user["id"]):
                     new += 1
                     auth.audit(conn, request.state.user["id"], "allowlist_added", e)
-                conn.execute("UPDATE access_requests SET status = 'approved' WHERE email = %s AND status = 'new'", (e,))
+                allowlist.close_requests(conn, e)
             conn.commit()
         msg = f"Added {new} address{'' if new == 1 else 'es'}" + (f"; {len(good) - new} already on the list" if len(good) > new else "") + "."
         if bad:
             msg += f" Not an email address, so skipped: {', '.join(bad[:8])}{'…' if len(bad) > 8 else ''}."
         return _back(err=msg) if bad and not new else _back(msg=msg)
+
+    @app.post("/admin/allowlist/sync")
+    def allowlist_sync(request: Request):
+        if not calendar_feed.configured():
+            return _back(err="The calendar invite is not set up on this installation yet.")
+        with connect() as conn:
+            s = calendar_feed.sync(conn, request.state.user["id"])
+            conn.commit()
+        if not s["ok"]:
+            return _back(err=s["message"])
+        msg = f"Checked the calendar invite: {s['found']} guest{'' if s['found'] == 1 else 's'}, {s['added']} newly added."
+        return _back(err=s["message"]) if s["message"] else _back(msg=msg)
 
     @app.post("/admin/allowlist/remove")
     def allowlist_remove(request: Request, email: str = Form("")):

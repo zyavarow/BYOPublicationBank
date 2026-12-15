@@ -4,6 +4,23 @@
 <div class="eyebrow link step-eyebrow">Owner console · Access</div>
 <h1>Who may create a publication bank</h1>
 <p class="lede">Only the addresses below can create an account on the <a href="/start">Create a publication bank</a> page, create a bank, or be invited as an administrator by someone other than you. Members need no approval: they join only through an invitation from an administrator. You can always do all of this yourself.</p>
+<p class="plain">{% if owner_alerts %}You get an email whenever someone asks for access or is turned away (at most one a day per address).{% else %}Email is not set up on this installation, so new requests and blocked attempts appear only on this page.{% endif %}</p>
+
+<section class="sec">
+  <div class="bankhead"><h2>Calendar invite</h2>{% if cal.configured and cal.last_run_at %}<span class="summary">checked {{ cal.last_run_at.strftime('%b %d, %Y %H:%M') }} UTC</span>{% endif %}</div>
+  {% if cal.configured %}
+  <p class="plain">Guests on events titled with &ldquo;{{ cal.event }}&rdquo; are added to the list once a day, and straight away if one of them tries to sign up before then. Nobody is removed automatically.</p>
+  {% if cal.last_run_at %}<p class="plain">{% if cal.ok %}Last check: <strong>{{ cal.found }}</strong> guest{{ '' if cal.found == 1 else 's' }} on the invite, {{ cal.added }} newly added.{% endif %}{% if cal.message %} {{ cal.message }}{% endif %}</p>{% endif %}
+  <form method="post" action="/admin/allowlist/sync" class="inline"><button class="btn small" type="submit">Check the calendar now</button></form>
+  {% if cal.gone %}
+  <h3>No longer on the invite</h3>
+  <p class="plain">These addresses were added from the calendar but are not on the invite any more. They can still create banks until you remove them below.</p>
+  <ul>{% for e in cal.gone %}<li>{{ e }}</li>{% endfor %}</ul>
+  {% endif %}
+  {% else %}
+  <p class="plain">Not set up. To add your meeting&rsquo;s guests automatically, set two variables on the host: <code>PUBBANK_ALLOWLIST_ICS_URL</code> (the calendar&rsquo;s secret address in iCal format, from Google Calendar settings) and <code>PUBBANK_ALLOWLIST_EVENT</code> (a word or phrase from the event&rsquo;s title). See docs/DEPLOY.md.</p>
+  {% endif %}
+</section>
 
 <section class="sec">
   <h2>Add addresses</h2>

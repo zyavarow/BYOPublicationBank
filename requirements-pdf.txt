@@ -1,0 +1,9 @@
+# The PDF reader (Docling) for the web server's Docker image, so organizations can upload PDFs on the website.
+# Same versions as requirements-lock.txt (the laptop). torch and torchvision are installed first, from PyTorch's CPU-only
+# index (see Dockerfile): the default Linux torch carries ~3 GB of graphics-card libraries the server cannot use.
+docling==2.132.0
+docling-core==2.99.0
+docling-ibm-models==4.0.3
+docling-parse==7.22.1
+transformers==5.18.0
+pandas==3.0.6

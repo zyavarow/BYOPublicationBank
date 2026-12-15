@@ -7,18 +7,32 @@ ENV PYTHONUNBUFFERED=1 \
     HF_HOME=/models \
     PUBBANK_HOME=/data \
     MALLOC_ARENA_MAX=2 \
-    OPENBLAS_NUM_THREADS=2
+    OPENBLAS_NUM_THREADS=2 \
+    DOCLING_ARTIFACTS_PATH=/models/docling
 
 WORKDIR /app
+
+# libraries the PDF reader's image code (OpenCV) needs on a slim Linux
+RUN apt-get update && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 && rm -rf /var/lib/apt/lists/*
 
 COPY requirements-web.txt .
 RUN pip install -r requirements-web.txt
 
-# the search model is part of the image, so the app never downloads anything when it starts
+# The PDF reader (Docling), so organizations can upload PDFs on the website. CPU-only torch first: the default one
+# brings ~3 GB of graphics-card libraries a web server cannot use.
+RUN pip install torch==2.14.1 torchvision==0.29.1 --index-url https://download.pytorch.org/whl/cpu
+COPY requirements-pdf.txt .
+RUN pip install -r requirements-pdf.txt
+
+# the search model and the PDF reader's models are part of the image, so the app never downloads anything when it runs
 COPY scripts/fetch_model.py scripts/fetch_model.py
 RUN python scripts/fetch_model.py
+COPY scripts/fetch_pdf_models.py scripts/fetch_pdf_models.py
+RUN python scripts/fetch_pdf_models.py download
 
 COPY . .
+# read a tiny test PDF with downloads switched off: if the reader cannot work, the build stops here
+RUN python scripts/fetch_pdf_models.py check
 RUN mkdir -p /data
 
 # (No VOLUME line: Railway does not allow it. On Railway, attach a volume at /data in its dashboard; docker compose mounts one itself.)

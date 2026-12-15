@@ -626,6 +626,55 @@ def rematch_unmatched(conn, org_id, folder):
         print(f"  {fields['meta_source']:<8} {fn[:70]}", flush=True)
 
 
+def reparse_text(conn, org_id, folder, chosen, tables, resume=False):
+    """Re-read the text of papers that already parsed (for example, to pick up tables), keeping everything else:
+    metadata, in/out-of-bank decisions and extractions are untouched. Only the text columns change, and the paper's
+    search passages are removed so the next index build (scripts/build_index.py) recreates them from the new text.
+    If the new text is much shorter than the old one, the old text is kept (a sign the new read went wrong)."""
+    rows = {rel: (pid, chars) for rel, pid, chars in conn.execute(
+        "SELECT relpath, id, coalesce(char_count, 0) FROM papers WHERE org_id=%s AND parse_status='ok' "
+        "AND coalesce(source, 'pdf') = 'pdf'", (org_id,))}
+    todo = [p for p in chosen if p.relative_to(folder).as_posix() in rows]
+    progress = ROOT / "data" / "reports" / f"reparse_done_{org_id}.txt"   # papers finished so far, so --resume can skip them
+    progress.parent.mkdir(parents=True, exist_ok=True)
+    if resume and progress.exists():     # the list is only added to; delete the file to start a fresh full re-read
+        finished = set(progress.read_text(encoding="utf-8").splitlines())
+        todo = [p for p in todo if p.relative_to(folder).as_posix() not in finished]
+    print(f"Re-reading the text of {len(todo)} papers (metadata and extractions kept)", flush=True)
+    has_chunks = conn.execute("SELECT to_regclass('chunks') IS NOT NULL").fetchone()[0]
+    t_start, n_ok, n_kept, fails_in_a_row = time.time(), 0, 0, 0
+    for i, path in enumerate(todo, 1):
+        pid, old_chars = rows[path.relative_to(folder).as_posix()]
+        t0 = time.time()
+        try:
+            parsed = parse_with_docling(path, tables)
+            fails_in_a_row = 0
+        except Exception as e:
+            n_kept += 1
+            fails_in_a_row += 1
+            print(f"[{i}/{len(todo)}] kept old text (could not read: {type(e).__name__}: {str(e)[:120]})  {path.name[:60]}", flush=True)
+            if fails_in_a_row >= 5:
+                sys.exit("Stopped: 5 papers in a row could not be read (the PDF reader may be blocked). Re-run the same command to continue.")
+            continue
+        text, sections = clean_nul(parsed["markdown"]), clean_nul(parsed["sections"])
+        n_tables = sum(1 for s in sections for b in (s["text"] or "").split("\n\n") if b.lstrip().startswith("|"))
+        if len(text) < 0.8 * old_chars:
+            n_kept += 1
+            print(f"[{i}/{len(todo)}] kept old text (new text shorter: {old_chars} -> {len(text)} chars)  {path.name[:60]}", flush=True)
+            continue
+        conn.execute("UPDATE papers SET full_text=%s, sections=%s, char_count=%s, page_count=%s, parse_seconds=%s WHERE id=%s",
+                     (text, Jsonb(sections), len(text), parsed["page_count"], time.time() - t0, pid))
+        if has_chunks:
+            conn.execute("DELETE FROM chunks WHERE paper_id=%s", (pid,))
+        conn.commit()
+        with progress.open("a", encoding="utf-8") as f:
+            f.write(path.relative_to(folder).as_posix() + "\n")
+        n_ok += 1
+        print(f"[{i}/{len(todo)}] updated {time.time() - t0:6.1f}s  {n_tables:>2} tables  {old_chars} -> {len(text)} chars  {path.name[:60]}", flush=True)
+    print(f"Updated {n_ok}, kept old text for {n_kept}, in {(time.time() - t_start) / 60:.1f} min. "
+          f"Next: rebuild the search passages with scripts/build_index.py", flush=True)
+
+
 def clean_nul(obj):
     """Postgres text/jsonb cannot hold NUL characters, which some PDFs contain."""
     if isinstance(obj, str):
@@ -669,7 +718,8 @@ def main():
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--also", action="append", default=[], help="also include PDFs whose name contains this text")
     ap.add_argument("--force", action="store_true", help="re-process PDFs already done")
-    ap.add_argument("--tables", action="store_true", help="enable Docling table analysis (slower)")
+    ap.add_argument("--tables", action=argparse.BooleanOptionalAction, default=True,
+                    help="read tables as rows and columns (on by default; --no-tables is faster but loses table text)")
     ap.add_argument("--only", action="append", default=[], help="restrict to PDFs whose name contains this text")
     ap.add_argument("--shard", help="K/N: process only every N-th PDF starting at K (run N copies in parallel)")
     ap.add_argument("--threads", type=int, help="CPU threads for this process (default: all cores)")
@@ -678,12 +728,17 @@ def main():
                     help="also flag EXD-software/sequencing papers (only meaningful for the EXD library)")
     ap.add_argument("--relabel", action="store_true", help="recompute section labels from stored headings, then report")
     ap.add_argument("--rematch", action="store_true", help="retry PubMed/Crossref lookup for unmatched papers, then report")
+    ap.add_argument("--reparse-text", action="store_true",
+                    help="re-read the text of already-parsed papers (e.g. to pick up tables), keeping metadata and extractions")
+    ap.add_argument("--resume", action="store_true", help="with --reparse-text: skip papers a stopped run already finished")
     ap.add_argument("--mark-failed", help="record this PDF (relative path) as a parse failure and exit")
     ap.add_argument("--reason", help="failure reason for --mark-failed")
     ap.add_argument("--list", help="text file with one PDF filename per line; process only these")
     ap.add_argument("--min-pages", type=int, help="only PDFs with at least this many pages")
     ap.add_argument("--max-pages", type=int, help="only PDFs with at most this many pages")
     args = ap.parse_args()
+    for stream in (sys.stdout, sys.stderr):  # filenames with accents must not stop a run when output goes to a log file
+        stream.reconfigure(encoding="utf-8", errors="replace")
     global THREADS
     if args.threads:
         THREADS = args.threads
@@ -757,6 +812,9 @@ def main():
             from report import build_report
             build_report(conn, org_id, args.org, ROOT / "data" / "reports")
             return
+        if args.reparse_text:
+            reparse_text(conn, org_id, folder, chosen, args.tables, resume=args.resume)
+            return
         done = {r[0] for r in conn.execute(
             "SELECT relpath FROM papers WHERE org_id=%s AND parse_status IN ('ok','skipped_ocr','duplicate_skipped')",
             (org_id,))}
@@ -770,6 +828,12 @@ def main():
         for group in by_sha.values():
             group.sort(key=lambda p: (bool(re.search(r"-\d+\.pdf$", p.name, re.I)), p.name))
             non_canonical.update(group[1:])
+
+        import importlib.util
+        if importlib.util.find_spec("docling") is None and any(
+                p.relative_to(folder).as_posix() not in done or args.force for p in chosen):
+            sys.exit("The PDF reader (Docling) is not installed on this server, so no PDFs were read and none were marked as failed. "
+                     "The host must rebuild the server with the current Dockerfile, then run the upload again.")
 
         t_start = time.time()
         n_done = 0
